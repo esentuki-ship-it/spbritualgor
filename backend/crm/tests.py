@@ -1549,6 +1549,11 @@ class RoleAccessTests(APITestCase):
         full = agent.get("/api/directories/sections/")
         self.assertEqual(full.status_code, 200, full.data)
         self.assertEqual(full.data["count"], 9)
+        full_wreaths = next(row for row in full.data["results"] if row["name"] == "Венки ритуальные")
+        self.assertEqual(
+            [row["name"] for row in full_wreaths["groups"]],
+            ["Элитные венки", "Венки Стандарт", "V-класс"],
+        )
         sections = agent.get("/api/directories/sections/?filled=1")
         self.assertEqual(sections.status_code, 200, sections.data)
         shown = [row["name"] for row in sections.data["results"]]
@@ -1556,6 +1561,11 @@ class RoleAccessTests(APITestCase):
         empty = {row["name"]: row["groups"] for row in sections.data["results"]}
         self.assertEqual(empty["Венки из живых цветов"], [])
         self.assertEqual(empty["Фурнитура"], [])
+        wreaths = next(row for row in sections.data["results"] if row["name"] == "Венки ритуальные")
+        self.assertEqual(
+            [row["name"] for row in wreaths["groups"]],
+            ["Элитные венки", "Венки Стандарт"],
+        )
         coffins = next(row for row in sections.data["results"] if row["name"] == "Гробы")
         self.assertEqual(
             [row["name"] for row in coffins["groups"]],
