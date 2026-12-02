@@ -1,7 +1,6 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from .admin_bootstrap import AdminBootstrapView
 from .views import (
     AppealAcceptView,
     AppealCreateOrderView,
@@ -106,7 +105,6 @@ urlpatterns = [
     path("auth/logout/", LogoutView.as_view()),
     path("me/", MeView.as_view()),
     path("staff/", StaffListView.as_view()),
-    path("staff/bootstrap-admin/", AdminBootstrapView.as_view()),
     path("staff/<int:pk>/", StaffDetailView.as_view()),
     path("calls/", CallsView.as_view()),
     path("calls/<int:pk>/file/", CallFileView.as_view()),
