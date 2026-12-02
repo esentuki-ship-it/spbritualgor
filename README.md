@@ -110,3 +110,23 @@ sudo bash deploy/install.sh --service --nginx --host кабинет.example.ru -
 - Порог крупного заказа и правила скидки в процентах.
 - Пуш и SMS. В кабинете есть только внутренние уведомления агенту.
 - Удаление записей выключено намеренно.
+
+## Деплой из GitHub Actions
+
+Workflow **Deploy Ritual CRM** собирает фронтенд на GitHub и по SSH передаёт релиз в `/opt/ritual-crm-actions`. Запускается вручную из `main`. Режим **build_only** проверяет сборку без подключения к серверу.
+
+Однократная подготовка Ubuntu с работающим PostgreSQL и SSH:
+
+1. Создайте отдельный SSH-ключ Ed25519 без парольной фразы. Передайте на сервер только файл `.pub`.
+2. В проверенной копии этого репозитория на сервере выполните `sudo bash deploy/bootstrap-actions.sh /путь/к/ключу.pub`. Нужны Python 3.12 с поддержкой `venv`, PostgreSQL с локальной аутентификацией `peer`, Bash и sudo. Скрипт создаёт отдельную базу и службу. Если существующее приложение уже слушает порт 43124, сначала проверьте его конфигурацию.
+3. В **Settings → Secrets and variables → Actions** задайте `DEPLOY_HOST`, `DEPLOY_SSH_KEY` (приватная часть выделенного ключа) и `DEPLOY_KNOWN_HOSTS` (одна строка в формате `хост ssh-ed25519 ключ`). Публичный ключ хоста берите из доверенной SSH-сессии командой `cat /etc/ssh/ssh_host_ed25519_key.pub`.
+4. Запустите **Actions → Deploy Ritual CRM → Run workflow**. Workflow проверит ответ `/api/health/`. При сбое после переключения вернётся предыдущий код, если он есть. Миграции базы при этом не откатываются.
+
+После первого деплоя создайте администратора через SSH командой:
+
+```bash
+sudo -u ritualcrm_deploy /opt/ritual-crm-actions/live/current/.venv/bin/python \
+  /opt/ritual-crm-actions/live/current/backend/manage.py createsuperuser
+```
+
+Служба слушает `127.0.0.1:43124`. Для проверки из Windows откройте туннель `ssh -N -L 43124:127.0.0.1:43124 root@АДРЕС_СЕРВЕРА` и перейдите на http://127.0.0.1:43124. Для внешнего доступа нужна отдельная настройка HTTPS и `ALLOWED_HOSTS` в `/opt/ritual-crm-actions/shared/.env`.
