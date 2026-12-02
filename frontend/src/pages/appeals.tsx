@@ -24,7 +24,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../compon
 import { Input } from "../components/ui/input.tsx"
 import { Textarea } from "../components/ui/textarea.tsx"
 import { formatDateTime, fromMoscowInput } from "../format.ts"
-import { can, useMe, useMeta } from "../shell.tsx"
+import { can, hasDirectorAccess, useMe, useMeta } from "../shell.tsx"
 import type { Appeal, CallLog, CatalogItem, Contact, Matches, OrderListItem, Page, StaffMember, Task } from "../types.ts"
 
 export function AppealsPage() {
@@ -198,7 +198,7 @@ export function AppealNewPage() {
   }
 
   const people = staff.data ?? []
-  const dispatchers = people.filter((person) => person.roles.includes("dispatcher") || person.roles.includes("director"))
+  const dispatchers = people.filter((person) => person.roles.includes("dispatcher") || hasDirectorAccess(person))
   const morgueRows = (morgueList.data?.morgues ?? []).map((item) => ({
     id: item.id,
     name: item.address ? `${item.name} — ${item.address}` : item.name,
@@ -367,7 +367,7 @@ function AppealEditor({ appeal, onSaved }: { appeal: Appeal; onSaved: (appeal: A
   }
 
   const people = staff.data ?? []
-  const dispatchers = people.filter((person) => person.roles.includes("dispatcher") || person.roles.includes("director"))
+  const dispatchers = people.filter((person) => person.roles.includes("dispatcher") || hasDirectorAccess(person))
   const morgueRows = (morgueList.data?.morgues ?? []).map((item) => ({
     id: item.id,
     name: item.address ? `${item.name} — ${item.address}` : item.name,

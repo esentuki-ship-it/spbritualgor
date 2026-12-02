@@ -198,7 +198,16 @@ function CatalogEditor({ catalog, write }: { catalog: (typeof catalogs)[number];
   )
 }
 
+const staffRoles = [
+  ["admin_logistician", "Администратор-логист"],
+  ["director", "Директор"],
+  ["dispatcher", "Диспетчер"],
+  ["agent", "Агент"],
+]
+
 function StaffPanel() {
+  const managesSuperadmins = can(useMe(), "manage_superadmins")
+  const availableRoles = managesSuperadmins ? [...staffRoles, ["superadmin", "Суперадминистратор"]] : staffRoles
   const staff = useQuery<StaffMember[]>("/api/staff/")
   const [username, setUsername] = useState("")
   const [firstName, setFirstName] = useState("")
@@ -230,8 +239,15 @@ function StaffPanel() {
       <p className="mt-1 text-sm text-muted">Пароль здесь не задаётся и в кабинет не записывается. Вход — отдельно.</p>
       <div className="mt-3 space-y-3">
         {(staff.data ?? []).map((person) => (
-          <div key={person.id} className="text-sm">
-            <p>{person.name}</p>
+          <fieldset
+            key={person.id}
+            className="text-sm"
+            disabled={!managesSuperadmins && person.roles.includes("superadmin")}
+          >
+            <legend>{person.name}</legend>
+            {!managesSuperadmins && person.roles.includes("superadmin") ? (
+              <p className="text-muted">Суперадминистратор</p>
+            ) : null}
             {person.roles.includes("agent") ? (
               <div className="mt-1 grid gap-2 md:grid-cols-3">
                 <Input
@@ -260,12 +276,7 @@ function StaffPanel() {
               </div>
             ) : null}
             <div className="mt-1 flex flex-wrap gap-3">
-              {[
-                ["admin_logistician", "Администратор-логист"],
-                ["director", "Директор"],
-                ["dispatcher", "Диспетчер"],
-                ["agent", "Агент"],
-              ].map(([code, label]) => (
+              {availableRoles.map(([code, label]) => (
                 <label key={code} className="flex items-center gap-1">
                   <input
                     type="checkbox"
@@ -282,7 +293,7 @@ function StaffPanel() {
                 </label>
               ))}
             </div>
-          </div>
+          </fieldset>
         ))}
       </div>
       <div className="mt-4 grid gap-2 md:grid-cols-4">
@@ -290,10 +301,7 @@ function StaffPanel() {
         <Input value={lastName} onChange={(event) => setLastName(event.target.value)} placeholder="Фамилия" />
         <Input value={firstName} onChange={(event) => setFirstName(event.target.value)} placeholder="Имя" />
         <select className="rounded-md border border-line bg-card px-3 py-2 text-sm" value={role} onChange={(event) => setRole(event.target.value)}>
-          <option value="admin_logistician">Администратор-логист</option>
-          <option value="director">Директор</option>
-          <option value="dispatcher">Диспетчер</option>
-          <option value="agent">Агент</option>
+          {availableRoles.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
         </select>
       </div>
       <FormError message={error} />
