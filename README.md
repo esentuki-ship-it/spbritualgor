@@ -117,7 +117,7 @@ sudo bash deploy/install.sh --service --nginx --host кабинет.example.ru -
 
 ## Деплой из GitHub Actions
 
-Workflow **Deploy Ritual CRM** собирает фронтенд на GitHub и по SSH передаёт релиз в `/opt/ritual-crm-actions`. Запускается вручную из `main`. Режим **build_only** проверяет сборку без подключения к серверу.
+Workflow **Deploy Ritual CRM** собирает фронтенд на GitHub и по SSH передаёт релиз в `/opt/ritual-crm-actions`. Сразу после слияния изменений приложения в `main` запускайте workflow для этой ветки с `build_only=false` и проверяйте рабочий сервер. Режим **build_only** проверяет только сборку.
 
 Однократная подготовка Ubuntu с работающим PostgreSQL и SSH:
 
