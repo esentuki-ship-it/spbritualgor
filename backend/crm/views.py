@@ -74,6 +74,8 @@ from .models import (
     Vehicle,
 )
 from .serializers import (
+    ProductSerializer,
+    SalesProductSerializer,
     AppealSerializer,
     AssignmentSerializer,
     AutomationSettingSerializer,
@@ -2364,30 +2366,77 @@ ContractorViewSet = make_catalog(
     ["name", "phone"],
     (Cap.PLACES_READ, Cap.LOGISTICS, Cap.DIRECTORIES_WRITE),
 )
-ProductViewSet = make_catalog(
-    Product,
-    ["id", "sku", "name", "unit", "image", "default_price", "options", "is_test", "section", "group"],
-    ["name", "sku"],
-    (Cap.CATALOG_READ, Cap.DIRECTORIES_WRITE),
-)
-
-
-def _product_queryset(self):
-    queryset = Product.objects.filter(is_hidden=False).order_by(F("default_price").desc(nulls_last=True), "name")
-    query = self.request.query_params.get("q", "").strip()
-    if query:
-        queryset = queryset.filter(Q(name__icontains=query) | Q(sku__icontains=query))
-    return queryset
-
-
-ProductViewSet.get_queryset = _product_queryset
-
-
 class ProductCatalogPagination(PageNumberPagination):
     page_size = 1000
 
 
-ProductViewSet.pagination_class = ProductCatalogPagination
+class ProductViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = SalesProductSerializer
+    pagination_class = ProductCatalogPagination
+
+    def get_queryset(self):
+        require(self.request.user, Cap.CATALOG_READ, Cap.DIRECTORIES_WRITE)
+        rows = Product.objects.filter(is_hidden=False)
+        query = self.request.query_params.get("q", "").strip()
+        if query:
+            rows = rows.filter(Q(name__icontains=query) | Q(sku__icontains=query))
+        return rows.order_by(F("default_price").desc(nulls_last=True), "name", "pk")
+
+
+class ManagedProductPagination(PageNumberPagination):
+    page_size = 50
+
+
+class ManagedCatalogAccess:
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if not has_director_access(request.user):
+            raise PermissionDenied("Каталогом управляют директор и суперадминистратор.")
+
+
+class ManagedProductViewSet(ManagedCatalogAccess, IdempotentCreateMixin, viewsets.ModelViewSet):
+    serializer_class = ProductSerializer
+    pagination_class = ManagedProductPagination
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def get_queryset(self):
+        rows = Product.objects.select_related("section", "group")
+        if self.action == "partial_update":
+            rows = rows.select_for_update(of=("self",))
+        if self.action == "list":
+            params = self.request.query_params
+            query = params.get("q", "").strip()
+            if query:
+                rows = rows.filter(Q(name__icontains=query) | Q(sku__icontains=query))
+            section = params.get("section")
+            if section == "none":
+                rows = rows.filter(section__isnull=True)
+            elif section:
+                if not section.isascii() or not section.isdecimal():
+                    raise ValidationError({"section": "Укажите номер раздела."})
+                rows = rows.filter(section_id=int(section))
+            visibility = params.get("visibility")
+            if visibility in ("visible", "hidden"):
+                rows = rows.filter(is_hidden=visibility == "hidden")
+        return rows.order_by(
+            F("section__sort_order").asc(nulls_last=True), "section_id",
+            F("group__sort_order").asc(nulls_last=True), "group_id", "name", "pk",
+        )
+
+    @transaction.atomic
+    def partial_update(self, request, *args, **kwargs):
+        return super().partial_update(request, *args, **kwargs)
+
+    @transaction.atomic
+    def destroy(self, request, *args, **kwargs):
+        product = get_object_or_404(Product.objects.select_for_update(), pk=kwargs["pk"])
+        if product.lines.exists():
+            return Response(
+                {"detail": "Товар есть в заказах. Чтобы убрать его из выбора, скройте его в каталоге."},
+                status=409,
+            )
+        product.delete()
+        return Response(status=204)
 
 
 class CatalogSectionViewSet(viewsets.ReadOnlyModelViewSet):
@@ -2412,6 +2461,10 @@ class CatalogSectionViewSet(viewsets.ReadOnlyModelViewSet):
                 return [{"id": row.id, "name": row.name} for row in rows]
 
         return Serializer
+
+
+class ManagedCatalogSectionViewSet(ManagedCatalogAccess, CatalogSectionViewSet):
+    pagination_class = None
 
 
 class AppealAcceptView(APIView):

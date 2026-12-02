@@ -46,6 +46,61 @@ from .access import Cap, has, hides_contact_phone, hides_customer_phone, sees_or
 from .utils import display_user, format_money, scrub_phones
 
 
+class ProductSerializer(serializers.ModelSerializer):
+    section_name = serializers.CharField(source="section.name", read_only=True, default=None)
+    group_name = serializers.CharField(source="group.name", read_only=True, default=None)
+
+    class Meta:
+        model = Product
+        fields = [
+            "id", "sku", "name", "unit", "image", "default_price", "options", "is_hidden",
+            "is_test", "section", "section_name", "group", "group_name", "created_at", "updated_at",
+        ]
+        read_only_fields = ["created_at", "updated_at"]
+        extra_kwargs = {"default_price": {"min_value": 0}}
+
+    def validate_options(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("Укажите варианты в виде объекта JSON.")
+        for field in ("colors", "lengths"):
+            if field in value and (
+                not isinstance(value[field], list) or not all(isinstance(item, str) for item in value[field])
+            ):
+                raise serializers.ValidationError(f"{field}: укажите список строк.")
+        for field in ("sizes", "heights"):
+            if field in value and (
+                not isinstance(value[field], list) or not all(
+                    isinstance(item, dict)
+                    and isinstance(item.get("name"), str)
+                    and isinstance(item.get("price"), (str, int, float))
+                    for item in value[field]
+                )
+            ):
+                raise serializers.ValidationError(f"{field}: укажите список вариантов с названием и ценой.")
+            price_field = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0)
+            for item in value.get(field, []):
+                try:
+                    price_field.run_validation(item["price"])
+                except serializers.ValidationError:
+                    raise serializers.ValidationError(f"{field}: укажите корректную цену каждого варианта.") from None
+        if "description" in value and not isinstance(value["description"], str):
+            raise serializers.ValidationError("description: укажите текст.")
+        return value
+
+    def validate(self, attrs):
+        group = attrs.get("group", self.instance.group if self.instance else None)
+        section = attrs.get("section", self.instance.section if self.instance else None)
+        if {"group", "section"} & attrs.keys() and group and group.section_id != getattr(section, "pk", None):
+            raise serializers.ValidationError({"group": "Категория должна относиться к выбранному разделу."})
+        return attrs
+
+
+class SalesProductSerializer(ProductSerializer):
+    class Meta(ProductSerializer.Meta):
+        fields = ["id", "sku", "name", "unit", "image", "default_price", "options", "is_test", "section", "group"]
+        read_only_fields = fields
+
+
 class StaffBriefSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.SerializerMethodField()
@@ -583,6 +638,12 @@ class OrderLineSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         product = attrs.get("product", getattr(self.instance, "product", None))
+        if (
+            product is not None
+            and product.is_hidden
+            and (self.instance is None or self.instance.product_id != product.pk)
+        ):
+            raise serializers.ValidationError({"product_id": "Товар скрыт в каталоге."})
         if self.instance is None and product is not None:
             if not str(attrs.get("name", "")).strip():
                 attrs["name"] = product.name

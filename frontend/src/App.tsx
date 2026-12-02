@@ -11,6 +11,7 @@ import { DistributionPage } from "./pages/distribution.tsx"
 import { SiteChatPage, SiteChatThreadPage } from "./pages/chat.tsx"
 import { FeedbackPage, FeedbackThreadPage } from "./pages/feedback.tsx"
 import { MessagesPage } from "./pages/messages.tsx"
+import { ProductCatalogPage } from "./pages/product-catalog.tsx"
 import { DirectoriesPage } from "./pages/directories.tsx"
 import { KpiPage } from "./pages/kpi.tsx"
 import { LoginPage } from "./pages/login.tsx"
@@ -52,6 +53,7 @@ export default function App() {
         <Route path="orders/:id" element={<OrderPage />} />
         <Route path="logistics" element={<LogisticsPage />} />
         <Route path="directories" element={<DirectoriesPage />} />
+        <Route path="catalog" element={<ProductCatalogPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -31,6 +31,8 @@ type Options = {
   body?: unknown
   form?: FormData
   idempotencyKey?: string
+  queueOffline?: boolean
+  cacheRead?: boolean
 }
 
 function messageFrom(payload: unknown, status: number) {
@@ -54,9 +56,11 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   if (token) headers.set("Authorization", `Token ${token}`)
   const method = options.method ?? (options.form || options.body !== undefined ? "POST" : "GET")
   const mutating = method !== "GET" && method !== "HEAD"
+  const cacheRead = !mutating && options.cacheRead !== false
   const idempotencyKey = options.idempotencyKey || (mutating ? crypto.randomUUID() : "")
   if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey)
   if (mutating && typeof navigator !== "undefined" && !navigator.onLine) {
+    if (options.queueOffline === false) throw new ApiError("Проверьте подключение и повторите операцию.", 0, null)
     await enqueue(path, method, idempotencyKey, options.body, options.form)
     throw new ApiError(queuedMessage, 0, { queued: true })
   }
@@ -68,13 +72,14 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   }
   let response: Response
   try {
-    response = await fetch(path, { method, headers, body })
+    response = await fetch(path, { method, headers, body, cache: options.cacheRead === false ? "no-store" : undefined })
   } catch (error) {
     if (mutating && error instanceof TypeError) {
+      if (options.queueOffline === false) throw new ApiError("Сервер не подтвердил операцию. Проверьте каталог перед повтором.", 0, null)
       await enqueue(path, method, idempotencyKey, options.body, options.form)
       throw new ApiError(queuedMessage, 0, { queued: true })
     }
-    if (!mutating) {
+    if (cacheRead) {
       const cached = await recall<T>(path).catch(() => null)
       if (cached) return cached
     }
@@ -100,7 +105,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     }
   }
   if (!response.ok) throw new ApiError(messageFrom(payload, response.status), response.status, payload)
-  if (!mutating) void remember(path, payload).catch(() => undefined)
+  if (cacheRead) void remember(path, payload).catch(() => undefined)
   return payload as T
 }
 
@@ -117,7 +122,7 @@ export function withQuery(path: string, params: Record<string, string>) {
   return text ? `${path}?${text}` : path
 }
 
-export function useQuery<T>(path: string | null, intervalMs = 0) {
+export function useQuery<T>(path: string | null, intervalMs = 0, { cacheRead = true }: Pick<Options, "cacheRead"> = {}) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(Boolean(path))
@@ -127,7 +132,7 @@ export function useQuery<T>(path: string | null, intervalMs = 0) {
     if (!silent) setLoading(true)
     if (!silent) setError(null)
     try {
-      setData(await api<T>(path))
+      setData(await api<T>(path, { cacheRead }))
       setError(null)
     } catch (reason) {
       if (!silent) setData(null)
@@ -135,7 +140,7 @@ export function useQuery<T>(path: string | null, intervalMs = 0) {
     } finally {
       if (!silent) setLoading(false)
     }
-  }, [path])
+  }, [path, cacheRead])
 
   useEffect(() => {
     void reload(false)
