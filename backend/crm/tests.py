@@ -1564,7 +1564,7 @@ class RoleAccessTests(APITestCase):
         wreaths = next(row for row in sections.data["results"] if row["name"] == "Венки ритуальные")
         self.assertEqual(
             [row["name"] for row in wreaths["groups"]],
-            ["Элитные венки", "Венки Стандарт"],
+            ["Элитные венки", "Венки Стандарт", "V-класс"],
         )
         coffins = next(row for row in sections.data["results"] if row["name"] == "Гробы")
         self.assertEqual(
@@ -1771,6 +1771,13 @@ class RoleAccessTests(APITestCase):
         short_label, _unit, short_price = catalog_line_price(usual, {"height": "90"})
         self.assertEqual(short_price, Decimal("2500.00"))
         self.assertIn("90", short_label)
+        v_class = Product.objects.get(name='Венок «Скоба Ель» 90 × 130 см')
+        self.assertEqual(v_class.section.name, "Венки ритуальные")
+        self.assertEqual(v_class.group.name, "V-класс")
+        self.assertEqual(v_class.sku, "")
+        self.assertEqual(v_class.image, "/catalog/venki/v-class-skoba-el-90x130.jpg")
+        self.assertEqual(str(v_class.default_price), "13000.00")
+        self.assertFalse(v_class.is_hidden)
         lids = Product.objects.filter(group__name="Гробы двухкрышечные", is_hidden=False)
         self.assertEqual(
             set(lids.values_list("sku", flat=True)),
