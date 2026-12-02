@@ -1,11 +1,12 @@
 from django.db.models import Q
 from rest_framework.exceptions import NotFound, PermissionDenied
 
-from .models import Appeal, Deal, Order, StaffTask
+from .models import Appeal, Deal, Order, StaffRole, StaffTask
 
 
 class Cap:
     SETTINGS = "settings"
+    MANAGE_SUPERADMINS = "manage_superadmins"
     APPEALS_ALL = "appeals_all"
     APPEALS_POOL = "appeals_pool"
     APPEALS_WRITE = "appeals_write"
@@ -19,6 +20,7 @@ class Cap:
     LOGISTICS = "logistics"
     FINANCES = "finances"
     OWN_PAYMENTS = "own_payments"
+    RECORD_ANY_PAYMENT = "record_any_payment"
     CONFIRM_PAYMENTS = "confirm_payments"
     APPROVE = "approve"
     CALLS = "calls"
@@ -36,11 +38,11 @@ class Cap:
     DELETE_ORDER = "delete_order"
 
 
-_CAP_VALUES = frozenset(value for key, value in vars(Cap).items() if key.isupper())
-DIRECTOR_ONLY = frozenset({Cap.ANNUL_ORDER, Cap.DELETE_ORDER})
-ALL_CAPS = _CAP_VALUES - DIRECTOR_ONLY
+ALL_CAPS = frozenset(value for key, value in vars(Cap).items() if key.isupper())
+DIRECTOR_ROLES = (StaffRole.Code.DIRECTOR, StaffRole.Code.SUPERADMIN)
 
 ROLE_CAPS = {
+    StaffRole.Code.SUPERADMIN: ALL_CAPS,
     "director": frozenset(
         {
             Cap.APPEALS_ALL,
@@ -133,17 +135,18 @@ def agent_only(user):
     if not user or not getattr(user, "is_authenticated", False):
         return False
     roles = set(user.staff_roles.values_list("role", flat=True))
-    return "agent" in roles and not roles.intersection({"director", "dispatcher", "admin_logistician"})
+    office_roles = (*DIRECTOR_ROLES, StaffRole.Code.DISPATCHER, StaffRole.Code.ADMIN_LOGISTICIAN)
+    return StaffRole.Code.AGENT in roles and not roles.intersection(office_roles)
 
 
-def is_director(user):
+def has_director_access(user):
     if not user or not getattr(user, "is_authenticated", False):
         return False
-    return user.staff_roles.filter(role="director").exists()
+    return user.staff_roles.filter(role__in=DIRECTOR_ROLES).exists()
 
 
 def can_reassign_agent(user):
-    return has(user, Cap.ASSIGN_AGENT) or is_director(user)
+    return has(user, Cap.ASSIGN_AGENT) or has_director_access(user)
 
 
 _LOGISTICS_STAGES = frozenset(
@@ -162,7 +165,7 @@ def logistics_desk(user):
         has(user, Cap.LOGISTICS)
         and not has(user, Cap.APPEALS_ALL)
         and not has(user, Cap.ORDER_INTAKE)
-        and not is_director(user)
+        and not has_director_access(user)
     )
 
 
@@ -265,7 +268,7 @@ def order_access(user, order):
     desk = agent_only(user)
     write = see and has(user, Cap.ORDERS_WRITE) and (has(user, Cap.ORDERS_ALL) or own) and not desk
     intake = see and has(user, Cap.ORDER_INTAKE) and not desk
-    director_fill = see and is_director(user)
+    director_fill = see and has_director_access(user)
     logistics = see and has(user, Cap.LOGISTICS)
     money = sees_order_money(user, order)
     closed = order.stage in {Order.Stage.COMPLETED, Order.Stage.CANCELLED}
@@ -288,7 +291,9 @@ def order_access(user, order):
         "see_money": money,
         "see_settlement": money,
         "edit_settlement": False,
-        "record_payment": money and has(user, Cap.OWN_PAYMENTS) and own and not closed,
+        "record_payment": money and not closed and (
+            has(user, Cap.RECORD_ANY_PAYMENT) or (own and has(user, Cap.OWN_PAYMENTS))
+        ),
         "confirm_payment": money and has(user, Cap.CONFIRM_PAYMENTS),
         "set_discount": write,
         "decide_approval": see and has(user, Cap.APPROVE),
@@ -306,12 +311,10 @@ def order_access(user, order):
 def assert_desk_dispatcher(person):
     if person is None:
         return
-    from .models import StaffRole
-
     user_id = getattr(person, "id", person)
     roles = set(StaffRole.objects.filter(user_id=user_id).values_list("role", flat=True))
-    if not roles.intersection({"dispatcher", "director"}):
-        raise PermissionDenied("В списке диспетчера только диспетчер и директор.")
+    if not roles.intersection({StaffRole.Code.DISPATCHER, *DIRECTOR_ROLES}):
+        raise PermissionDenied("Выберите диспетчера, директора или суперадминистратора.")
 
 
 def assert_can_edit_appeal(user, appeal, new_agent):

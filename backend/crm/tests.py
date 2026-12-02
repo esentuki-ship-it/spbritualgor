@@ -392,6 +392,52 @@ class RoleAccessTests(APITestCase):
             agreed_cost="900.00",
         )
 
+    def test_superadmin_has_all_crm_capabilities(self):
+        from .access import ALL_CAPS, capabilities_for, has_director_access, order_access
+
+        user = self.person("superadmin-user", StaffRole.Code.SUPERADMIN)
+        self.assertEqual(capabilities_for(user), ALL_CAPS)
+        self.assertTrue(has_director_access(user))
+        permissions = order_access(user, self.foreign)
+        for action in ("edit_stage", "record_payment", "confirm_payment", "annul_order", "delete_order"):
+            self.assertTrue(permissions[action], action)
+        self.assertEqual(self.as_user(user).get("/api/staff/").status_code, 200)
+
+    def test_only_superadmin_can_assign_role_or_edit_superadmin(self):
+        user = self.person("superadmin-user", StaffRole.Code.SUPERADMIN)
+        target_url = f"/api/staff/{user.pk}/"
+        agent_url = f"/api/staff/{self.agent.pk}/"
+        regular_admin = self.as_user(self.admin)
+        roles = [StaffRole.Code.SUPERADMIN]
+
+        response = regular_admin.post(
+            "/api/staff/", {"username": "denied-superadmin", "roles": roles}, format="json"
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(User.objects.filter(username="denied-superadmin").exists())
+        response = regular_admin.patch(agent_url, {"roles": roles, "first_name": "Denied"}, format="json")
+        self.assertEqual(response.status_code, 403)
+        self.agent.refresh_from_db()
+        self.assertNotEqual(self.agent.first_name, "Denied")
+        response = regular_admin.patch(target_url, {"password": "denied-test-password"}, format="json")
+        self.assertEqual(response.status_code, 403)
+        user.refresh_from_db()
+        self.assertFalse(user.has_usable_password())
+
+        response = self.as_user(user).patch(agent_url, {"roles": roles}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["roles"], roles)
+
+    def test_crm_superadmin_cannot_reset_django_admin_password(self):
+        user = self.person("superadmin-user", StaffRole.Code.SUPERADMIN)
+        django_admin = User.objects.create_superuser("django-admin", password="old-test-password")
+        response = self.as_user(user).patch(
+            f"/api/staff/{django_admin.pk}/", {"password": "new-test-password"}, format="json"
+        )
+        self.assertEqual(response.status_code, 403)
+        django_admin.refresh_from_db()
+        self.assertTrue(django_admin.check_password("old-test-password"))
+
     def person(self, username, role):
         user = User.objects.create(username=username, last_name="ТЕСТ", first_name=username)
         user.set_unusable_password()

@@ -5,9 +5,10 @@ from .utils import normalize_phone
 
 
 class StaffRole(models.Model):
-    """Одна из четырёх ролей. У сотрудника их может быть несколько, права складываются."""
+    """Роль сотрудника. У сотрудника может быть несколько ролей, их права складываются."""
 
     class Code(models.TextChoices):
+        SUPERADMIN = "superadmin", "Суперадминистратор"
         DIRECTOR = "director", "Директор"
         DISPATCHER = "dispatcher", "Диспетчер"
         ADMIN_LOGISTICIAN = "admin_logistician", "Администратор-логист"

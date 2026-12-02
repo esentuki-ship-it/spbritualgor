@@ -59,7 +59,6 @@ const MENU: MenuLink[] = [
 ]
 
 const ROLE_MENU: Record<string, MenuId[]> = {
-  director: MENU.map((item) => item.id),
   dispatcher: [
     "summary",
     "appeals",
@@ -77,9 +76,13 @@ const ROLE_MENU: Record<string, MenuId[]> = {
   agent: ["orders"],
 }
 
+export function hasDirectorAccess(user: { roles: string[] } | null) {
+  return Boolean(user?.roles.some((role) => role === "director" || role === "superadmin"))
+}
+
 export function agentOnly(user: SessionUser | null) {
   const roles = user?.roles ?? []
-  return roles.includes("agent") && !roles.some((role) => role === "director" || role === "dispatcher" || role === "admin_logistician")
+  return roles.includes("agent") && !hasDirectorAccess(user) && !roles.some((role) => role === "dispatcher" || role === "admin_logistician")
 }
 
 function withAgentLabels(item: MenuLink, user: SessionUser | null): MenuLink {
@@ -90,7 +93,7 @@ function withAgentLabels(item: MenuLink, user: SessionUser | null): MenuLink {
 
 export function menuFor(user: SessionUser | null): MenuLink[] {
   const roles = user?.roles ?? []
-  if (roles.includes("director")) return MENU
+  if (hasDirectorAccess(user)) return MENU
   const ids: MenuId[] = []
   for (const role of ["dispatcher", "admin_logistician", "agent"]) {
     if (!roles.includes(role)) continue

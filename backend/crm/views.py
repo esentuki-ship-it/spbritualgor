@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from django.contrib.auth import authenticate, get_user_model
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Count, Exists, F, OuterRef, Q, Sum
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
@@ -26,7 +27,7 @@ from .access import (
     can_see_order,
     capabilities_for,
     has,
-    is_director,
+    has_director_access,
     order_access,
     order_or_404,
     require,
@@ -269,12 +270,14 @@ def staff_row(user):
     }
 
 
-def apply_roles(user, roles):
+def apply_roles(actor, user, roles):
     if not isinstance(roles, list) or not roles:
         raise ValidationError({"roles": "Укажите хотя бы одну роль."})
     unknown = [role for role in roles if role not in StaffRole.Code.values]
     if unknown:
         raise ValidationError({"roles": "Неизвестная роль."})
+    if StaffRole.Code.SUPERADMIN in roles:
+        require(actor, Cap.MANAGE_SUPERADMINS)
     user.staff_roles.all().delete()
     StaffRole.objects.bulk_create([StaffRole(user=user, role=role) for role in dict.fromkeys(roles)])
     if hasattr(user, "_crm_caps"):
@@ -303,6 +306,7 @@ class StaffListView(APIView):
             users = users.filter(pk=request.user.pk)
         return Response([staff_row(user) for user in users])
 
+    @transaction.atomic
     def post(self, request):
         require(request.user, Cap.SETTINGS)
         username = str(request.data.get("username", "")).strip()
@@ -321,15 +325,20 @@ class StaffListView(APIView):
         else:
             user.set_unusable_password()
         user.save()
-        apply_roles(user, request.data.get("roles"))
+        apply_roles(request.user, user, request.data.get("roles"))
         user = User.objects.prefetch_related("staff_roles").get(pk=user.pk)
         return Response(staff_row(user), status=201)
 
 
 class StaffDetailView(APIView):
+    @transaction.atomic
     def patch(self, request, pk):
         require(request.user, Cap.SETTINGS)
-        user = get_object_or_404(User.objects.select_related("staff_profile").prefetch_related("staff_roles"), pk=pk)
+        user = get_object_or_404(User.objects.select_for_update(), pk=pk)
+        if has(user, Cap.MANAGE_SUPERADMINS):
+            require(request.user, Cap.MANAGE_SUPERADMINS)
+        if (user.is_staff or user.is_superuser) and ("is_active" in request.data or request.data.get("password")):
+            raise PermissionDenied("Пароль и статус администратора Django меняются в админке Django.")
         if "first_name" in request.data:
             user.first_name = str(request.data.get("first_name", "")).strip()
         if "last_name" in request.data:
@@ -343,7 +352,7 @@ class StaffDetailView(APIView):
             user.set_password(str(password))
         user.save()
         if "roles" in request.data:
-            apply_roles(user, request.data.get("roles"))
+            apply_roles(request.user, user, request.data.get("roles"))
         if "region" in request.data or "specialization" in request.data or "phone" in request.data:
             from .models import StaffProfile
 
@@ -517,7 +526,7 @@ class DashboardView(APIView):
             ]
         else:
             payload["cancellation_requests"] = []
-        if is_director(user):
+        if has_director_access(user):
             changes = (
                 OrderChangeRequest.objects.filter(state=OrderChangeRequest.State.PENDING)
                 .select_related("order", "author")
@@ -986,7 +995,7 @@ class OrderViewSet(IdempotentCreateMixin, viewsets.ModelViewSet):
         incoming_agent_id = None if incoming_agent is None else incoming_agent.id
         changing_agent = "agent" in attrs and incoming_agent_id != order.agent_id
         only_agent = set(attrs) <= {"agent"}
-        if is_director(user) and not has(user, Cap.ORDERS_WRITE):
+        if has_director_access(user) and not has(user, Cap.ORDERS_WRITE):
             locked = ("stage", "discount_amount", "large_order", "settlement_status", "cancel_reason")
             for field in locked:
                 if field in attrs and attrs[field] != getattr(order, field):
@@ -1421,7 +1430,7 @@ class TaskViewSet(IdempotentCreateMixin, viewsets.ModelViewSet):
 
 class LogisticsView(APIView):
     def get(self, request):
-        if not (has(request.user, Cap.LOGISTICS) or is_director(request.user)):
+        if not (has(request.user, Cap.LOGISTICS) or has_director_access(request.user)):
             raise PermissionDenied("Логистику ведёт администратор-логист.")
         remind_unconfirmed_contractors()
         today = timezone.localdate()
@@ -1476,7 +1485,7 @@ class LogisticsView(APIView):
 
 class DistributionView(APIView):
     def get(self, request):
-        if not (has(request.user, Cap.ASSIGN_AGENT) or is_director(request.user)):
+        if not (has(request.user, Cap.ASSIGN_AGENT) or has_director_access(request.user)):
             raise PermissionDenied("Распределение ведёт диспетчер.")
         expire_unaccepted()
         remind_unconfirmed_contractors()
@@ -2062,7 +2071,7 @@ class OrderChangeRequestView(APIView):
 
 class OrderChangeRequestReadView(APIView):
     def post(self, request, pk, request_pk):
-        if not is_director(request.user):
+        if not has_director_access(request.user):
             raise PermissionDenied("Запрос на правку читает директор.")
         order = order_or_404(request.user, pk)
         row = order.change_requests.filter(pk=request_pk).first()

@@ -27,7 +27,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs.
 import { Textarea } from "../components/ui/textarea.tsx"
 import { formatDateTime, formatDay, formatMoney, fromMoscowInput, toMoscowInput } from "../format.ts"
 import { AgentDesk, AgentOrderPage } from "./agent-home.tsx"
-import { agentOnly, can, useMe, useMeta } from "../shell.tsx"
+import { agentOnly, can, hasDirectorAccess, useMe, useMeta } from "../shell.tsx"
 import type {
   CatalogItem,
   Deceased,
@@ -237,7 +237,7 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
   const meta = useMeta()
   const me = useMe()
   const access = order.access
-  const directorAssigns = Boolean(me?.roles.includes("director"))
+  const directorAssigns = hasDirectorAccess(me)
   const needStaff = access.edit_logistics || can(me, "assign_agent") || directorAssigns
   const staff = useQuery<StaffMember[]>(needStaff ? "/api/staff/" : null)
   const directions = useQuery<Page<CatalogItem>>(access.edit_summary ? "/api/directories/directions/" : null)
