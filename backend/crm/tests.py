@@ -1778,6 +1778,12 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(v_class.image, "/catalog/venki/v-class-skoba-el-90x130.jpg")
         self.assertEqual(str(v_class.default_price), "13000.00")
         self.assertFalse(v_class.is_hidden)
+        director_catalog = self.as_user(self.director).get("/api/catalog/products/", {"q": "Скоба Ель"})
+        self.assertEqual(director_catalog.status_code, 200, director_catalog.data)
+        self.assertEqual(director_catalog.data["count"], 1)
+        self.assertEqual(director_catalog.data["results"][0]["group_name"], "V-класс")
+        self.assertEqual(director_catalog.data["results"][0]["image"], v_class.image)
+        self.assertEqual(director_catalog.data["results"][0]["default_price"], "13000.00")
         lids = Product.objects.filter(group__name="Гробы двухкрышечные", is_hidden=False)
         self.assertEqual(
             set(lids.values_list("sku", flat=True)),
