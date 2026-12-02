@@ -1,0 +1,107 @@
+[
+  {
+    "sku": "ФКР-6",
+    "name": "Гроб \"Кремона\" 6 гранный",
+    "price": "23000.00",
+    "image": "/catalog/groby-lakirovannye-standartnye/01-ФКР-6.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Б-4",
+    "name": "Гроб \"Элегия\" 4 гранный темный",
+    "price": "25900.00",
+    "image": "/catalog/groby-lakirovannye-standartnye/02-Б-4.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФЭ-6",
+    "name": "Гроб \"Элегия\" 6 гранный светлый",
+    "price": "26500.00",
+    "image": "/catalog/groby-lakirovannye-standartnye/03-ФЭ-6.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Б-6",
+    "name": "Гроб \"Элегия\" 6 гранный темный",
+    "price": "26500.00",
+    "image": "/catalog/groby-lakirovannye-standartnye/04-Б-6.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Ф-6/1",
+    "name": "Гроб \"Эколь\" 6 гранный БК",
+    "price": "30900.00",
+    "image": "/catalog/groby-lakirovannye-standartnye/05-Ф-6-1.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФС-4 Т",
+    "name": "Гроб \"Стандарт\" 4 гранный тёмный",
+    "price": "35000.00",
+    "image": "/catalog/groby-lakirovannye-standartnye/06-ФС-4-Т.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФС-6",
+    "name": "Гроб \"Стандарт\" 6 гранный",
+    "price": "36500.00",
+    "image": "/catalog/groby-lakirovannye-standartnye/07-ФС-6.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФПУ-6",
+    "name": "Гроб \"Питер\" 6 гранный с узором",
+    "price": "38000.00",
+    "image": "/catalog/groby-lakirovannye-standartnye/08-ФПУ-6.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Ф-4/1",
+    "name": "Гроб \"Агат\" 6 гранный ДП",
+    "price": "39000.00",
+    "image": "/catalog/groby-lakirovannye-standartnye/09-Ф-4-1.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФЭР-6 С/Т",
+    "name": "Гроб \"Русь\" 6 гранный",
+    "price": "39500.00",
+    "image": "/catalog/groby-lakirovannye-standartnye/10-ФЭР-6-С-Т.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФСИ-6 СГ/ТМ",
+    "name": "Гроб \"Сириус\" 6 гранный",
+    "price": "47000.00",
+    "image": "/catalog/groby-lakirovannye-standartnye/11-ФСИ-6-СГ-ТМ.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФКЗ-6Д",
+    "name": "Гроб \"Канзас\" 6 гранный матовый дерево",
+    "price": "47500.00",
+    "image": "/catalog/groby-lakirovannye-standartnye/12-ФКЗ-6Д.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФКЗ-6В",
+    "name": "Гроб \"Канзас\" 6 гранный матовый Вишня",
+    "price": "48500.00",
+    "image": "/catalog/groby-lakirovannye-standartnye/13-ФКЗ-6В.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФСИ-6 В",
+    "name": "Гроб \"Сириус\" 6 гранный Вишня",
+    "price": "57000.00",
+    "image": "/catalog/groby-lakirovannye-standartnye/14-ФСИ-6-В.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФБ-6 СМ/СГ/ТМ/ТГ",
+    "name": "Гроб \"Бергамо\" 6 гранный (светлый, матовый)",
+    "price": "68000.00",
+    "image": "/catalog/groby-lakirovannye-standartnye/15-ФБ-6-СМ-СГ-ТМ-ТГ.jpg",
+    "options": {}
+  }
+]

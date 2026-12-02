@@ -1,0 +1,14 @@
+[Unit]
+Description=Кабинет ритуальной службы
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+WorkingDirectory=__ROOT__
+EnvironmentFile=__ROOT__/.env
+ExecStart=__ROOT__/.venv/bin/gunicorn config.wsgi:application --chdir __ROOT__/backend --bind 127.0.0.1:43124 --workers 2 --timeout 120
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

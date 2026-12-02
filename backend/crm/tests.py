@@ -1,0 +1,2508 @@
+from datetime import timedelta
+
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient, APITestCase
+
+from .models import (
+    Appeal,
+    AppealSource,
+    Assignment,
+    AutomationSetting,
+    Call,
+    Company,
+    Contact,
+    Contractor,
+    Crew,
+    Deal,
+    Document,
+    Funnel,
+    HistoryEntry,
+    Order,
+    StaffRole,
+    StaffTask,
+    Vehicle,
+)
+
+User = get_user_model()
+
+
+class CrmApiTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create(username="tester", first_name="Проверка", last_name="ТЕСТ")
+        self.user.set_unusable_password()
+        self.user.save()
+        StaffRole.objects.create(user=self.user, role=StaffRole.Code.ADMIN_LOGISTICIAN)
+        self.client.force_authenticate(self.user)
+        self.dispatcher = User.objects.create(username="desk", first_name="Диспетчер", last_name="ТЕСТ")
+        self.dispatcher.set_unusable_password()
+        self.dispatcher.save()
+        StaffRole.objects.create(user=self.dispatcher, role=StaffRole.Code.DISPATCHER)
+        self.desk = APIClient()
+        self.desk.force_authenticate(self.dispatcher)
+        self.order_n = 0
+
+    def make_order(self, **kwargs):
+        self.order_n += 1
+        defaults = {"number": f"ЗАК-Т{self.order_n:04d}", "stage": Order.Stage.IN_WORK, "is_test": True}
+        defaults.update(kwargs)
+        return Order.objects.create(**defaults)
+
+    def test_anonymous_cannot_read_appeals(self):
+        response = APIClient().get("/api/appeals/")
+        self.assertEqual(response.status_code, 401)
+
+    def test_same_phone_does_not_merge_records(self):
+        Contact.objects.create(full_name="ТЕСТ Старый", phone="8 (000) 111-22-33", is_test=True)
+        first = self.desk.post(
+            "/api/appeals/",
+            {"phone": "+7 000 111-22-33", "summary": "ТЕСТ. Первый звонок", "is_test": True},
+            format="json",
+        )
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(len(first.data["possible_matches"]["contacts"]), 1)
+        self.assertEqual(Contact.objects.count(), 1)
+        second = self.desk.post(
+            "/api/appeals/",
+            {"phone": "+7 000 111-22-33", "person_name": "ТЕСТ Новый", "summary": "ТЕСТ. Повтор", "is_test": True},
+            format="json",
+        )
+        self.assertEqual(second.status_code, 201, second.data)
+        self.assertEqual(Appeal.objects.count(), 2)
+        self.assertEqual(second.data["possible_matches"]["appeals"][0]["id"], first.data["id"])
+
+        created = self.desk.post(
+            f"/api/appeals/{second.data['id']}/create-order/",
+            {"contact_mode": "new"},
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(Contact.objects.count(), 2)
+        appeal = Appeal.objects.get(pk=second.data["id"])
+        self.assertEqual(appeal.status, Appeal.Status.ORDER_CREATED)
+        self.assertNotEqual(
+            created.data["contacts"][0]["contact"]["full_name"],
+            "ТЕСТ Старый",
+        )
+
+    def test_idempotent_create_does_not_duplicate(self):
+        payload = {"summary": "ТЕСТ. Повторная отправка", "is_test": True}
+        rejected = self.desk.post(
+            "/api/appeals/",
+            {"person_name": "ТЕСТ"},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="same-form",
+        )
+        self.assertEqual(rejected.status_code, 400)
+        first = self.desk.post(
+            "/api/appeals/",
+            payload,
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="same-form",
+        )
+        second = self.desk.post(
+            "/api/appeals/",
+            payload,
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="same-form",
+        )
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(second.status_code, 201, second.data)
+        self.assertEqual(first.data["id"], second.data["id"])
+        self.assertEqual(Appeal.objects.count(), 1)
+        tasks = StaffTask.objects.filter(appeal_id=first.data["id"])
+        self.assertEqual(tasks.count(), 2)
+        self.assertTrue(tasks.filter(kind=StaffTask.Kind.PROCESS, due_at__isnull=True).exists())
+        callback = tasks.get(kind=StaffTask.Kind.CALLBACK)
+        self.assertIsNotNone(callback.due_at)
+        self.assertEqual(Deal.objects.filter(appeal_id=first.data["id"]).count(), 1)
+
+    def test_processing_due_uses_only_configured_hours(self):
+        AutomationSetting.objects.update_or_create(
+            code="appeal_processing_hours",
+            defaults={"title": "Срок задачи на обработку нового обращения, часы", "hours": 5},
+        )
+        response = self.desk.post(
+            "/api/appeals/",
+            {"summary": "ТЕСТ. Со сроком", "is_test": True},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        task = StaffTask.objects.get(appeal_id=response.data["id"], kind=StaffTask.Kind.PROCESS)
+        self.assertIsNotNone(task.due_at)
+        callback = StaffTask.objects.get(appeal_id=response.data["id"], kind=StaffTask.Kind.CALLBACK)
+        remaining = callback.due_at - timezone.now()
+        self.assertGreater(remaining, timedelta(minutes=8))
+        self.assertLess(remaining, timedelta(minutes=12))
+
+    def test_refusal_requires_reason_and_delete_is_disabled(self):
+        created = self.desk.post(
+            "/api/appeals/",
+            {"summary": "ТЕСТ. Отказ", "is_test": True},
+            format="json",
+        )
+        appeal_id = created.data["id"]
+        rejected = self.desk.patch(
+            f"/api/appeals/{appeal_id}/",
+            {"status": "refused"},
+            format="json",
+        )
+        self.assertEqual(rejected.status_code, 400)
+        saved = self.desk.patch(
+            f"/api/appeals/{appeal_id}/",
+            {"status": "refused", "reason": "ТЕСТ. Причина отказа"},
+            format="json",
+        )
+        self.assertEqual(saved.status_code, 200, saved.data)
+        removed = self.desk.delete(f"/api/appeals/{appeal_id}/")
+        self.assertEqual(removed.status_code, 405)
+        self.assertTrue(Appeal.objects.filter(pk=appeal_id).exists())
+
+    def test_line_amount_and_cost_history(self):
+        order = self.make_order()
+        line = self.client.post(
+            f"/api/orders/{order.id}/lines/",
+            {"name": "ТЕСТ. Позиция", "quantity": "2", "price": "150.50", "unit": "шт."},
+            format="json",
+        )
+        self.assertEqual(line.status_code, 201, line.data)
+        self.assertEqual(line.data["amount"], "301.00")
+        first = self.client.patch(
+            f"/api/orders/{order.id}/",
+            {"agreed_cost": "1500.00"},
+            format="json",
+        )
+        second = self.client.patch(
+            f"/api/orders/{order.id}/",
+            {"agreed_cost": "1800.00"},
+            format="json",
+        )
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(second.status_code, 200, second.data)
+        entry = HistoryEntry.objects.filter(order=order, field="agreed_cost").order_by("-id").first()
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry.old_value, "1500.00")
+        self.assertEqual(entry.new_value, "1800.00")
+        price = self.client.patch(
+            f"/api/orders/{order.id}/lines/{line.data['id']}/",
+            {"price": "160.00"},
+            format="json",
+        )
+        self.assertEqual(price.status_code, 200, price.data)
+        self.assertEqual(price.data["amount"], "320.00")
+        self.assertTrue(HistoryEntry.objects.filter(order=order, field="price").exists())
+
+    def test_payment_updates_balance_without_changing_stage(self):
+        agent_user = User.objects.create(username="payer", first_name="Агент", last_name="ТЕСТ")
+        agent_user.set_unusable_password()
+        agent_user.save()
+        StaffRole.objects.create(user=agent_user, role=StaffRole.Code.AGENT)
+        payer = APIClient()
+        payer.force_authenticate(agent_user)
+        order = self.make_order(
+            stage=Order.Stage.HANDED_TO_CONTRACTORS,
+            settlement_status=Order.Settlement.OPEN,
+            agent=agent_user,
+        )
+        line = self.client.post(
+            f"/api/orders/{order.id}/lines/",
+            {"name": "ТЕСТ. Позиция", "quantity": "1", "price": "500.00"},
+            format="json",
+        )
+        self.assertEqual(line.status_code, 201, line.data)
+        cashless = payer.post(
+            f"/api/orders/{order.id}/payments/",
+            {
+                "amount": "500.00",
+                "paid_on": "2026-11-01",
+                "method": "terminal",
+            },
+            format="json",
+        )
+        self.assertEqual(cashless.status_code, 201, cashless.data)
+        self.assertTrue(cashless.data["awaiting_provider"])
+        self.assertFalse(cashless.data["affects_balance"])
+        order.refresh_from_db()
+        self.assertEqual(order.stage, Order.Stage.HANDED_TO_CONTRACTORS)
+        self.assertEqual(order.settlement_status, Order.Settlement.OPEN)
+        missing_receipt = payer.post(
+            f"/api/orders/{order.id}/payments/",
+            {"amount": "200.00", "paid_on": "2026-11-01", "method": "cash"},
+            format="json",
+        )
+        self.assertEqual(missing_receipt.status_code, 400)
+        partial = payer.post(
+            f"/api/orders/{order.id}/payments/",
+            {
+                "amount": "200.00",
+                "paid_on": "2026-11-01",
+                "method": "cash",
+                "confirmation_file": SimpleUploadedFile("receipt.txt", b"receipt"),
+            },
+        )
+        self.assertEqual(partial.status_code, 201, partial.data)
+        order.refresh_from_db()
+        self.assertEqual(order.stage, Order.Stage.HANDED_TO_CONTRACTORS)
+        self.assertEqual(order.settlement_status, Order.Settlement.PARTIAL)
+        rest = payer.post(
+            f"/api/orders/{order.id}/payments/",
+            {
+                "amount": "300.00",
+                "paid_on": "2026-11-01",
+                "method": "cash",
+                "confirmation_file": SimpleUploadedFile("receipt-2.txt", b"receipt"),
+            },
+        )
+        self.assertEqual(rest.status_code, 201, rest.data)
+        order.refresh_from_db()
+        self.assertEqual(order.settlement_status, Order.Settlement.SETTLED)
+        self.assertEqual(order.stage, Order.Stage.HANDED_TO_CONTRACTORS)
+        locked = self.client.patch(
+            f"/api/orders/{order.id}/",
+            {"settlement_status": "open"},
+            format="json",
+        )
+        self.assertEqual(locked.status_code, 403)
+        self.client.patch(f"/api/orders/{order.id}/", {"stage": "supplied"}, format="json")
+        order.refresh_from_db()
+        self.assertEqual(order.stage, Order.Stage.SUPPLIED)
+        self.assertEqual(order.settlement_status, Order.Settlement.SETTLED)
+        provider = APIClient().post("/api/payments/provider/", {"payment_id": cashless.data["id"]}, format="json")
+        self.assertEqual(provider.status_code, 404)
+
+    def test_vehicle_and_crew_overlaps_are_reported(self):
+        vehicle = Vehicle.objects.create(name="ТЕСТ. Автомобиль", is_test=True)
+        crew = Crew.objects.create(name="ТЕСТ. Бригада", is_test=True)
+        order = self.make_order()
+        other = self.make_order()
+        base = {
+            "work_type": "ТЕСТ. Выезд",
+            "vehicle_id": vehicle.id,
+            "crew_id": crew.id,
+            "planned_start": "2026-11-02T07:00:00Z",
+            "planned_end": "2026-11-02T09:00:00Z",
+        }
+        first = self.client.post(f"/api/orders/{order.id}/assignments/", base, format="json")
+        self.assertEqual(first.status_code, 201, first.data)
+        overlap = {
+            "work_type": "ТЕСТ. Второй выезд",
+            "vehicle_id": vehicle.id,
+            "planned_start": "2026-11-02T08:00:00Z",
+            "planned_end": "2026-11-02T10:00:00Z",
+        }
+        blocked = self.client.post(f"/api/orders/{other.id}/assignments/", overlap, format="json")
+        self.assertEqual(blocked.status_code, 409)
+        self.assertEqual(blocked.data["conflicts"][0]["resource"], "vehicle")
+        self.assertEqual(Assignment.objects.count(), 1)
+        overlap["acknowledge_overlap"] = True
+        saved = self.client.post(f"/api/orders/{other.id}/assignments/", overlap, format="json")
+        self.assertEqual(saved.status_code, 201, saved.data)
+        self.assertTrue(saved.data["overlap_acknowledged"])
+        self.assertTrue(saved.data["conflicts"])
+        crew_overlap = {
+            "work_type": "ТЕСТ. Бригада повторно",
+            "crew_id": crew.id,
+            "planned_start": "2026-11-02T08:30:00Z",
+            "planned_end": "2026-11-02T09:30:00Z",
+        }
+        blocked_crew = self.client.post(
+            f"/api/orders/{other.id}/assignments/",
+            crew_overlap,
+            format="json",
+        )
+        self.assertEqual(blocked_crew.status_code, 409)
+        self.assertEqual(blocked_crew.data["conflicts"][0]["resource"], "crew")
+
+    def test_document_file_requires_auth(self):
+        order = self.make_order()
+        document = Document.objects.create(
+            order=order,
+            doc_type="ТЕСТ. Файл",
+            is_test=True,
+            file=SimpleUploadedFile("note.txt", b"test-file"),
+        )
+        url = f"/api/documents/{document.id}/file/"
+        self.assertEqual(APIClient().get(url).status_code, 401)
+        opened = self.client.get(url)
+        self.assertEqual(opened.status_code, 200)
+        self.assertIn(b"test-file", b"".join(opened.streaming_content))
+
+    def test_admin_cannot_annul_or_delete_order(self):
+        order = self.make_order()
+        rejected = self.client.patch(
+            f"/api/orders/{order.id}/",
+            {"stage": "cancelled", "cancel_reason": "ТЕСТ. Отмена"},
+            format="json",
+        )
+        self.assertEqual(rejected.status_code, 403, rejected.data)
+        self.assertEqual(self.client.delete(f"/api/orders/{order.id}/").status_code, 403)
+
+    def test_login_accepts_capitalized_username(self):
+        user = User.objects.create(username="agent")
+        user.set_password("secret-pass")
+        user.save()
+        response = APIClient().post(
+            "/api/auth/login/",
+            {"username": "Agent", "password": "secret-pass"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["user"]["username"], "agent")
+
+    @override_settings(DEMO_LOGIN=False)
+    def test_demo_login_hidden_when_disabled(self):
+        response = APIClient().post("/api/auth/demo-login/")
+        self.assertEqual(response.status_code, 404)
+
+    @override_settings(DEMO_LOGIN=True)
+    def test_demo_login_when_enabled(self):
+        User.objects.create(username="demo", first_name="Сотрудник", last_name="ТЕСТ")
+        response = APIClient().post("/api/auth/demo-login/")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.data["user"]["permissions_enforced"])
+        self.assertIn("token", response.data)
+
+
+class RoleAccessTests(APITestCase):
+    def setUp(self):
+        self.director = self.person("director-user", StaffRole.Code.DIRECTOR)
+        self.dispatcher = self.person("dispatcher-user", StaffRole.Code.DISPATCHER)
+        self.admin = self.person("admin-user", StaffRole.Code.ADMIN_LOGISTICIAN)
+        self.agent = self.person("agent-user", StaffRole.Code.AGENT)
+        self.other = self.person("other-agent", StaffRole.Code.AGENT)
+        Contractor.objects.get_or_create(code="favorit", defaults={"name": "ТЕСТ Фаворит", "is_test": True})
+        Contractor.objects.get_or_create(
+            code="transport_1",
+            defaults={"name": "ТЕСТ Транспортная компания 1", "is_test": True},
+        )
+        self.own = Order.objects.create(
+            number="ЗАК-РОЛЬ-1",
+            agent=self.agent,
+            stage=Order.Stage.IN_WORK,
+            is_test=True,
+            agreed_cost="100.00",
+        )
+        self.foreign = Order.objects.create(
+            number="ЗАК-РОЛЬ-2",
+            agent=self.other,
+            stage=Order.Stage.IN_WORK,
+            is_test=True,
+            agreed_cost="900.00",
+        )
+
+    def person(self, username, role):
+        user = User.objects.create(username=username, last_name="ТЕСТ", first_name=username)
+        user.set_unusable_password()
+        user.save()
+        StaffRole.objects.create(user=user, role=role)
+        return user
+
+    def as_user(self, user):
+        client = APIClient()
+        client.force_authenticate(user)
+        return client
+
+    def checkout_with_line(self, client, line):
+        return client.post(
+            "/api/orders/checkout/",
+            {"customer_name": "ТЕСТ Цена", "lines": [line]},
+            format="json",
+        )
+
+    def test_agent_sees_only_own_order_and_sends_change_request(self):
+        client = self.as_user(self.agent)
+        self.assertEqual(client.get(f"/api/orders/{self.foreign.id}/").status_code, 404)
+        own = client.get(f"/api/orders/{self.own.id}/")
+        self.assertEqual(own.status_code, 200, own.data)
+        self.assertTrue(own.data["access"]["record_payment"])
+        self.assertTrue(own.data["access"]["request_change"])
+        self.assertFalse(own.data["access"]["confirm_payment"])
+        self.assertFalse(own.data["access"]["close_order"])
+        self.assertEqual(own.data["settlement_status"], Order.Settlement.OPEN)
+        blocked = client.post(
+            f"/api/orders/{self.own.id}/payments/",
+            {"amount": "10.00", "paid_on": "2026-11-02", "method": "cash"},
+            format="json",
+        )
+        self.assertEqual(blocked.status_code, 400)
+        receipt = client.post(
+            f"/api/orders/{self.own.id}/payments/",
+            {
+                "amount": "10.00",
+                "paid_on": "2026-11-02",
+                "method": "cash",
+                "confirmation_file": SimpleUploadedFile("agent-receipt.txt", b"cash"),
+            },
+        )
+        self.assertEqual(receipt.status_code, 201, receipt.data)
+        self.assertEqual(
+            client.patch(
+                f"/api/orders/{self.own.id}/payments/{receipt.data['id']}/",
+                {"amount": "11.00"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.own.comment = "ТЕСТ. От диспетчера"
+        self.own.save(update_fields=["comment"])
+        self.assertEqual(
+            client.patch(f"/api/orders/{self.own.id}/", {"comment": "ТЕСТ. Агент переписал"}, format="json").status_code,
+            403,
+        )
+        added = client.patch(f"/api/orders/{self.own.id}/", {"first_contact": "ТЕСТ. Домашний адрес"}, format="json")
+        self.assertEqual(added.status_code, 200, added.data)
+        self.assertEqual(added.data["first_contact"], "ТЕСТ. Домашний адрес")
+        self.assertEqual(
+            client.patch(f"/api/orders/{self.own.id}/", {"first_contact": "ТЕСТ. Другой адрес"}, format="json").status_code,
+            403,
+        )
+        empty = client.post(f"/api/orders/{self.own.id}/change-request/", {"text": "  "}, format="json")
+        self.assertEqual(empty.status_code, 400)
+        asked = client.post(
+            f"/api/orders/{self.own.id}/change-request/",
+            {"text": "ТЕСТ. Поправить дату прощания"},
+            format="json",
+        )
+        self.assertEqual(asked.status_code, 201, asked.data)
+        self.assertEqual(asked.data["change_requests"][0]["state"], "pending")
+        request_id = asked.data["change_requests"][0]["id"]
+        self.assertEqual(
+            self.as_user(self.admin)
+            .post(f"/api/orders/{self.own.id}/change-request/{request_id}/read/", {}, format="json")
+            .status_code,
+            403,
+        )
+        director = self.as_user(self.director)
+        board = director.get("/api/dashboard/")
+        self.assertTrue(any(item["order_id"] == self.own.id for item in board.data["change_requests"]))
+        read = director.post(f"/api/orders/{self.own.id}/change-request/{request_id}/read/", {}, format="json")
+        self.assertEqual(read.status_code, 200, read.data)
+        self.assertEqual(read.data["change_requests"][0]["state"], "read")
+        closed = client.post(f"/api/orders/{self.own.id}/close/")
+        self.assertEqual(closed.status_code, 403)
+
+    def test_dispatcher_has_no_finances_and_assigns_agent(self):
+        client = self.as_user(self.dispatcher)
+        orders = client.get("/api/orders/")
+        self.assertEqual(orders.status_code, 200, orders.data)
+        self.assertGreaterEqual(orders.data["count"], 2)
+        created = client.post(
+            "/api/orders/",
+            {
+                "new_customer_name": "ТЕСТ Заказчик диспетчера",
+                "new_customer_phone": "+7 000 500-00-01",
+                "first_contact": "ТЕСТ. Первое общение",
+                "is_test": True,
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertIsNotNone(created.data["accepted_at"])
+        self.assertEqual(created.data["first_contact"], "ТЕСТ. Первое общение")
+        self.assertFalse(created.data["access"]["annul_order"])
+        self.assertFalse(created.data["access"]["delete_order"])
+        self.assertTrue(created.data["access"]["request_cancellation"])
+        blocked_stage = client.patch(
+            f"/api/orders/{created.data['id']}/",
+            {"stage": "cancelled", "cancel_reason": "ТЕСТ"},
+            format="json",
+        )
+        self.assertEqual(blocked_stage.status_code, 403)
+        self.assertEqual(client.delete(f"/api/orders/{created.data['id']}/").status_code, 403)
+        empty = client.post(
+            f"/api/orders/{self.foreign.id}/cancellation-request/",
+            {"reason": "  "},
+            format="json",
+        )
+        self.assertEqual(empty.status_code, 400)
+        requested = client.post(
+            f"/api/orders/{self.foreign.id}/cancellation-request/",
+            {"reason": "ТЕСТ. Заказчик отказался"},
+            format="json",
+        )
+        self.assertEqual(requested.status_code, 200, requested.data)
+        self.assertEqual(requested.data["cancellation_state"], "pending")
+        dashboard = client.get("/api/dashboard/")
+        self.assertEqual(dashboard.status_code, 200, dashboard.data)
+        self.assertIsNone(dashboard.data["totals"])
+        self.assertEqual(client.get("/api/automation/").status_code, 403)
+        calls = client.get("/api/calls/")
+        self.assertEqual(calls.status_code, 200, calls.data)
+        self.assertFalse(calls.data["telephony_connected"])
+        self.assertEqual(calls.data["queue"], [])
+        appeal = client.post(
+            "/api/appeals/",
+            {"summary": "ТЕСТ. Звонок диспетчера", "phone": "+7 000 200-00-01", "is_test": True},
+            format="json",
+        )
+        self.assertEqual(appeal.status_code, 201, appeal.data)
+        assigned = client.patch(
+            f"/api/appeals/{appeal.data['id']}/",
+            {"agent_id": self.agent.id},
+            format="json",
+        )
+        self.assertEqual(assigned.status_code, 200, assigned.data)
+        self.assertEqual(assigned.data["agent"]["id"], self.agent.id)
+        made = client.post(f"/api/appeals/{appeal.data['id']}/create-order/", {}, format="json")
+        self.assertEqual(made.status_code, 201, made.data)
+        self.assertEqual(made.data["agent"]["id"], self.agent.id)
+        self.assertEqual(made.data["accepted_by"]["id"], self.dispatcher.id)
+        self.assertFalse(made.data["access"]["see_money"])
+
+    def test_director_approves_discount_without_changing_stage_or_settings(self):
+        client = self.as_user(self.admin)
+        marked = client.patch(
+            f"/api/orders/{self.own.id}/",
+            {"discount_amount": "15.00", "large_order": True},
+            format="json",
+        )
+        self.assertEqual(marked.status_code, 200, marked.data)
+        self.assertEqual(marked.data["approval_state"], Order.Approval.PENDING)
+        agent_edit = self.as_user(self.agent).patch(
+            f"/api/orders/{self.own.id}/",
+            {"discount_amount": "1.00"},
+            format="json",
+        )
+        self.assertEqual(agent_edit.status_code, 403)
+        stage = marked.data["stage"]
+        director = self.as_user(self.director)
+        self.assertEqual(director.patch("/api/automation/", {"items": []}, format="json").status_code, 403)
+        self.assertEqual(director.get(f"/api/orders/{self.foreign.id}/").status_code, 200)
+        filled = director.patch(
+            f"/api/orders/{self.own.id}/",
+            {"comment": "правка директора"},
+            format="json",
+        )
+        self.assertEqual(filled.status_code, 200, filled.data)
+        self.assertEqual(filled.data["comment"], "правка директора")
+        self.assertEqual(filled.data["stage"], stage)
+        locked = director.patch(
+            f"/api/orders/{self.own.id}/",
+            {"discount_amount": "1.00"},
+            format="json",
+        )
+        self.assertEqual(locked.status_code, 403)
+        decision = director.post(
+            f"/api/orders/{self.own.id}/approval/",
+            {"decision": "approved", "note": "ТЕСТ"},
+            format="json",
+        )
+        self.assertEqual(decision.status_code, 200, decision.data)
+        self.assertEqual(decision.data["approval_state"], Order.Approval.APPROVED)
+        self.assertEqual(decision.data["stage"], stage)
+        self.own.refresh_from_db()
+        self.assertEqual(self.own.stage, stage)
+
+    def test_admin_hands_order_to_favorit_and_transport(self):
+        client = self.as_user(self.admin)
+        goods = client.post(f"/api/orders/{self.own.id}/handoff/", {"target": "favorit"}, format="json")
+        self.assertEqual(goods.status_code, 200, goods.data)
+        self.assertEqual(goods.data["kind"], "goods")
+        self.assertEqual(goods.data["contractor"]["name"], "ТЕСТ Фаворит")
+        transport = client.post(
+            f"/api/orders/{self.own.id}/handoff/",
+            {"target": "transport", "contractor_code": "transport_1"},
+            format="json",
+        )
+        self.assertEqual(transport.status_code, 200, transport.data)
+        self.assertEqual(transport.data["kind"], "transport")
+        agent = self.as_user(self.agent)
+        seen = agent.get(f"/api/orders/{self.own.id}/")
+        kinds = {item["kind"] for item in seen.data["assignments"]}
+        self.assertIn("goods", kinds)
+        self.assertIn("transport", kinds)
+        self.assertEqual(agent.get("/api/logistics/").status_code, 403)
+        self.assertEqual(agent.post(f"/api/orders/{self.own.id}/handoff/", {"target": "favorit"}, format="json").status_code, 403)
+
+    def test_agent_sees_only_own_appeals_and_orders(self):
+        open_appeal = Appeal.objects.create(
+            number="ОБР-РОЛЬ-1", summary="ТЕСТ. Свободное", status=Appeal.Status.NEW, is_test=True
+        )
+        taken = Appeal.objects.create(
+            number="ОБР-РОЛЬ-2",
+            summary="ТЕСТ. Чужое",
+            status=Appeal.Status.IN_PROGRESS,
+            agent=self.other,
+            is_test=True,
+        )
+        own_appeal = Appeal.objects.create(
+            number="ОБР-РОЛЬ-3",
+            summary="ТЕСТ. Своё",
+            status=Appeal.Status.IN_PROGRESS,
+            agent=self.agent,
+            is_test=True,
+        )
+        client = self.as_user(self.agent)
+        self.assertEqual(client.get(f"/api/appeals/{open_appeal.id}/").status_code, 404)
+        self.assertEqual(client.post(f"/api/appeals/{open_appeal.id}/accept/").status_code, 404)
+        self.assertEqual(client.get(f"/api/appeals/{taken.id}/").status_code, 404)
+        self.assertEqual(client.get(f"/api/appeals/{own_appeal.id}/").status_code, 200)
+        appeal_ids = {row["id"] for row in client.get("/api/appeals/").data["results"]}
+        self.assertIn(own_appeal.id, appeal_ids)
+        self.assertNotIn(open_appeal.id, appeal_ids)
+        self.assertNotIn(taken.id, appeal_ids)
+        waiting = Order.objects.create(number="ЗАК-ЖДЁТ", stage=Order.Stage.HANDED_TO_AGENT, agent=self.agent, is_test=True)
+        self.assertEqual(client.get(f"/api/orders/{waiting.id}/").status_code, 200)
+        self.assertEqual(self.as_user(self.admin).get(f"/api/orders/{waiting.id}/").status_code, 404)
+        self.assertEqual(client.get(f"/api/orders/{self.own.id}/").status_code, 200)
+        self.assertEqual(client.get(f"/api/orders/{self.foreign.id}/").status_code, 404)
+        order_ids = {row["id"] for row in client.get("/api/orders/").data["results"]}
+        self.assertIn(self.own.id, order_ids)
+        self.assertNotIn(self.foreign.id, order_ids)
+        self.assertEqual(self.as_user(self.dispatcher).get(f"/api/appeals/{open_appeal.id}/").status_code, 200)
+        self.assertEqual(self.as_user(self.director).get(f"/api/appeals/{open_appeal.id}/").status_code, 200)
+        self.assertEqual(self.as_user(self.admin).get(f"/api/appeals/{open_appeal.id}/").status_code, 404)
+        self.assertEqual(self.as_user(self.admin).get("/api/calls/").status_code, 403)
+        self.assertEqual(self.as_user(self.admin).get("/api/cash/").status_code, 403)
+
+    def test_director_reconciles_and_closes_after_act_hint(self):
+        from .models import Notification, Place
+
+        morgue = Place.objects.create(name="ТЕСТ Морг", is_morgue=True, is_test=True)
+        admin = self.as_user(self.admin)
+        filled = admin.patch(
+            f"/api/orders/{self.own.id}/",
+            {
+                "new_customer_name": "ТЕСТ Заказчик",
+                "new_customer_phone": "+7 000 300-00-01",
+                "new_deceased_name": "ТЕСТ Усопший",
+                "birth_date": "1940-01-02",
+                "death_date": "2026-10-30",
+                "morgue_id": morgue.id,
+                "belongings_delivery_at": "2026-11-02T08:00:00+03:00",
+                "farewell_departure_at": "2026-11-02T12:00:00+03:00",
+            },
+            format="json",
+        )
+        self.assertEqual(filled.status_code, 200, filled.data)
+        self.assertEqual(filled.data["customer_name"], "ТЕСТ Заказчик")
+        self.assertEqual(filled.data["deceased"]["birth_date"], "1940-01-02")
+        self.assertEqual(filled.data["morgue"]["id"], morgue.id)
+        line = admin.post(
+            f"/api/orders/{self.own.id}/lines/",
+            {"name": "ТЕСТ Катафалк", "quantity": "1", "unit": "услуга", "price": "1000.00"},
+            format="json",
+        )
+        self.assertEqual(line.status_code, 201, line.data)
+        detail = admin.get(f"/api/orders/{self.own.id}/")
+        self.assertEqual(detail.data["totals"]["paid"], "0.00")
+        self.assertEqual(detail.data["totals"]["remainder"], "1000.00")
+        self.assertEqual(admin.post(f"/api/orders/{self.own.id}/handoff/", {"target": "favorit"}, format="json").status_code, 200)
+        marked = admin.post(
+            f"/api/orders/{self.own.id}/milestone/",
+            {"status": "goods_delivered"},
+            format="json",
+        )
+        self.assertEqual(marked.status_code, 200, marked.data)
+        self.assertEqual(marked.data["status"], "goods_delivered")
+        note = Notification.objects.filter(user=self.agent, order=self.own).first()
+        self.assertIsNotNone(note)
+        self.assertIn("Товар доставлен", note.text)
+        early = admin.post(
+            f"/api/orders/{self.own.id}/milestone/",
+            {"status": "transport_assigned"},
+            format="json",
+        )
+        self.assertEqual(early.status_code, 400)
+        director = self.as_user(self.director)
+        cash = self.as_user(self.agent).post(
+            f"/api/orders/{self.own.id}/payments/",
+            {
+                "amount": "1000.00",
+                "paid_on": "2026-11-02",
+                "method": "cash",
+                "confirmation_file": SimpleUploadedFile("till.txt", b"cash"),
+            },
+        )
+        self.assertEqual(cash.status_code, 201, cash.data)
+        self.own.refresh_from_db()
+        self.assertEqual(self.own.settlement_status, Order.Settlement.SETTLED)
+        self.assertEqual(self.own.stage, Order.Stage.HANDED_TO_CONTRACTORS)
+        reconciled = director.post(f"/api/orders/{self.own.id}/payments/{cash.data['id']}/reconcile/")
+        self.assertEqual(reconciled.status_code, 200, reconciled.data)
+        self.assertTrue(reconciled.data["reconciled"])
+        self.own.refresh_from_db()
+        self.assertEqual(self.own.stage, Order.Stage.HANDED_TO_CONTRACTORS)
+        before = director.get(f"/api/orders/{self.own.id}/")
+        self.assertFalse(before.data["close_hints"]["act_attached"])
+        closed = director.post(f"/api/orders/{self.own.id}/close/")
+        self.assertEqual(closed.status_code, 200, closed.data)
+        self.assertEqual(closed.data["stage"], Order.Stage.COMPLETED)
+
+    def test_only_director_annuls_or_deletes(self):
+        from .models import Notification
+
+        agent = self.as_user(self.agent)
+        self.assertEqual(agent.delete(f"/api/orders/{self.own.id}/").status_code, 403)
+        asked = agent.post(
+            f"/api/orders/{self.own.id}/cancellation-request/",
+            {"reason": "ТЕСТ. Причина агента"},
+            format="json",
+        )
+        self.assertEqual(asked.status_code, 200, asked.data)
+        self.assertTrue(
+            Notification.objects.filter(user=self.director, order=self.own, text__contains="аннуляцию").exists()
+        )
+        director = self.as_user(self.director)
+        missing = director.post(f"/api/orders/{self.foreign.id}/annul/", {}, format="json")
+        self.assertEqual(missing.status_code, 400)
+        annulled = director.post(f"/api/orders/{self.own.id}/annul/", {}, format="json")
+        self.assertEqual(annulled.status_code, 200, annulled.data)
+        self.assertEqual(annulled.data["stage"], "cancelled")
+        self.assertEqual(annulled.data["cancel_reason"], "ТЕСТ. Причина агента")
+        self.assertEqual(annulled.data["cancellation_state"], "none")
+        again = agent.post(
+            f"/api/orders/{self.own.id}/cancellation-request/",
+            {"reason": "ТЕСТ. Повтор"},
+            format="json",
+        )
+        self.assertEqual(again.status_code, 403)
+        self.assertEqual(agent.get(f"/api/orders/{self.own.id}/").status_code, 403)
+        listed = agent.get("/api/orders/")
+        self.assertIn(self.own.id, {row["id"] for row in listed.data["results"]})
+        removed = director.delete(f"/api/orders/{self.foreign.id}/")
+        self.assertEqual(removed.status_code, 204)
+        self.assertEqual(director.get(f"/api/orders/{self.foreign.id}/").status_code, 404)
+        self.assertEqual(agent.get(f"/api/orders/{self.foreign.id}/").status_code, 404)
+
+    def test_new_lead_opens_deal_and_ten_minute_callback(self):
+        source = AppealSource.objects.create(name="ТЕСТ Сайт сделки", is_test=True)
+        Funnel.objects.create(name="ТЕСТ Воронка сайта сделки", source=source, is_test=True)
+        client = self.as_user(self.dispatcher)
+        created = client.post(
+            "/api/appeals/",
+            {
+                "summary": "ТЕСТ. Лид с сайта",
+                "phone": "+7 000 333-00-01",
+                "source_id": source.id,
+                "is_test": True,
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        callback = StaffTask.objects.get(appeal_id=created.data["id"], kind=StaffTask.Kind.CALLBACK)
+        self.assertEqual(callback.title, f"Перезвонить по {created.data['number']}")
+        self.assertEqual(callback.assignee_id, self.dispatcher.id)
+        remaining = callback.due_at - timezone.now()
+        self.assertGreater(remaining, timedelta(minutes=8))
+        self.assertLess(remaining, timedelta(minutes=12))
+        deal = Deal.objects.get(appeal_id=created.data["id"])
+        self.assertEqual(deal.stage, Deal.Stage.NEW)
+        self.assertEqual(deal.funnel.source_id, source.id)
+        self.assertEqual(deal.outcome, "")
+        order = client.post(f"/api/appeals/{created.data['id']}/create-order/", {}, format="json")
+        self.assertEqual(order.status_code, 201, order.data)
+        self.assertEqual(order.data["stage"], Order.Stage.CREATED)
+        deal.refresh_from_db()
+        self.assertEqual(deal.stage, Deal.Stage.NEW)
+        handed = client.patch(
+            f"/api/deals/{deal.id}/",
+            {"stage": "handed_to_agent", "agent_id": self.agent.id},
+            format="json",
+        )
+        self.assertEqual(handed.status_code, 200, handed.data)
+        self.assertEqual(handed.data["stage"], Deal.Stage.HANDED)
+        order_row = Order.objects.get(pk=order.data["id"])
+        self.assertEqual(order_row.stage, Order.Stage.CREATED)
+        closed = client.patch(f"/api/deals/{deal.id}/", {"stage": "closed"}, format="json")
+        self.assertEqual(closed.status_code, 400)
+        done = client.patch(
+            f"/api/deals/{deal.id}/",
+            {"stage": "closed", "outcome": "success"},
+            format="json",
+        )
+        self.assertEqual(done.status_code, 200, done.data)
+        self.assertEqual(done.data["outcome"], "success")
+        self.assertEqual(done.data["outcome_label"], "Успех")
+
+    def test_agent_sees_only_own_deal(self):
+        source = AppealSource.objects.create(name="ТЕСТ Общий источник", is_test=True)
+        funnel = Funnel.objects.get(is_default=True)
+        own = Deal.objects.create(
+            number="СДЕЛ-ТЕСТ-1",
+            funnel=funnel,
+            source=source,
+            agent=self.agent,
+            stage=Deal.Stage.IN_PROGRESS,
+            title="ТЕСТ своя",
+            is_test=True,
+        )
+        foreign = Deal.objects.create(
+            number="СДЕЛ-ТЕСТ-2",
+            funnel=funnel,
+            agent=self.other,
+            stage=Deal.Stage.PAYMENT,
+            title="ТЕСТ чужая",
+            is_test=True,
+        )
+        pool = Deal.objects.create(
+            number="СДЕЛ-ТЕСТ-3",
+            funnel=funnel,
+            stage=Deal.Stage.NEW,
+            title="ТЕСТ общая",
+            is_test=True,
+        )
+        agent = self.as_user(self.agent)
+        self.assertEqual(agent.get(f"/api/deals/{own.id}/").status_code, 200)
+        self.assertEqual(agent.get(f"/api/deals/{foreign.id}/").status_code, 404)
+        self.assertEqual(agent.get(f"/api/deals/{pool.id}/").status_code, 404)
+        deal_ids = {row["id"] for row in agent.get("/api/deals/").data["results"]}
+        self.assertIn(own.id, deal_ids)
+        self.assertNotIn(foreign.id, deal_ids)
+        self.assertNotIn(pool.id, deal_ids)
+        self.assertEqual(self.as_user(self.dispatcher).get(f"/api/deals/{foreign.id}/").status_code, 200)
+        self.assertEqual(agent.get("/api/calls/").status_code, 403)
+
+    def test_missed_call_creates_lead_and_recording_needs_auth(self):
+        source = AppealSource.objects.create(name="ТЕСТ Линия", is_test=True)
+        client = self.as_user(self.dispatcher)
+        incoming = client.post(
+            "/api/calls/",
+            {"direction": "incoming", "phone": "+7 000 444-00-01", "is_test": True, "note": "ТЕСТ. Дозвонились"},
+            format="multipart",
+        )
+        self.assertEqual(incoming.status_code, 201, incoming.data)
+        self.assertIsNone(incoming.data["appeal"])
+        self.assertEqual(Appeal.objects.filter(phone__contains="444").count(), 0)
+        missed = client.post(
+            "/api/calls/",
+            {
+                "direction": "missed",
+                "phone": "+7 000 444-00-02",
+                "person_name": "ТЕСТ Пропущенный",
+                "source_id": source.id,
+                "is_test": True,
+                "recording": SimpleUploadedFile("talk.txt", b"not-a-real-recording"),
+            },
+            format="multipart",
+        )
+        self.assertEqual(missed.status_code, 201, missed.data)
+        self.assertIsNotNone(missed.data["appeal"])
+        self.assertTrue(missed.data["download_url"])
+        appeal = Appeal.objects.get(pk=missed.data["appeal"]["id"])
+        self.assertEqual(appeal.channel, Appeal.Channel.CALL)
+        self.assertEqual(appeal.source_id, source.id)
+        self.assertTrue(StaffTask.objects.filter(appeal=appeal, kind=StaffTask.Kind.CALLBACK).exists())
+        self.assertTrue(Deal.objects.filter(appeal=appeal, stage=Deal.Stage.NEW).exists())
+        file_url = missed.data["download_url"]
+        self.assertEqual(APIClient().get(file_url).status_code, 401)
+        self.assertEqual(self.as_user(self.agent).get(file_url).status_code, 403)
+        downloaded = client.get(file_url)
+        self.assertEqual(downloaded.status_code, 200)
+        self.assertEqual(b"".join(downloaded.streaming_content), b"not-a-real-recording")
+        board = client.get("/api/calls/?direction=missed")
+        self.assertEqual(board.status_code, 200, board.data)
+        self.assertFalse(board.data["telephony_connected"])
+        self.assertEqual(board.data["queue"], [])
+        self.assertEqual(len(board.data["journal"]), 1)
+        self.assertEqual(board.data["journal"][0]["direction"], Call.Direction.MISSED)
+
+    def test_client_card_keeps_company_source_and_appeal_history(self):
+        source = AppealSource.objects.create(name="ТЕСТ Источник клиента", is_test=True)
+        company = self.as_user(self.dispatcher).post(
+            "/api/companies/",
+            {"name": "ТЕСТ Компания клиента", "source_id": source.id, "is_test": True},
+            format="json",
+        )
+        self.assertEqual(company.status_code, 201, company.data)
+        contact = self.as_user(self.dispatcher).post(
+            "/api/contacts/",
+            {
+                "full_name": "ТЕСТ Клиент",
+                "phone": "+7 000 555-00-01",
+                "company_id": company.data["id"],
+                "source_id": source.id,
+                "is_test": True,
+            },
+            format="json",
+        )
+        self.assertEqual(contact.status_code, 201, contact.data)
+        appeal = self.as_user(self.dispatcher).post(
+            "/api/appeals/",
+            {
+                "phone": "+7 000 555-00-01",
+                "person_name": "ТЕСТ Клиент",
+                "summary": "ТЕСТ. История",
+                "source_id": source.id,
+                "is_test": True,
+            },
+            format="json",
+        )
+        self.assertEqual(appeal.status_code, 201, appeal.data)
+        card = self.as_user(self.dispatcher).get(f"/api/contacts/{contact.data['id']}/")
+        self.assertEqual(card.status_code, 200, card.data)
+        self.assertEqual(card.data["company"]["name"], "ТЕСТ Компания клиента")
+        self.assertEqual(card.data["source"]["name"], "ТЕСТ Источник клиента")
+        self.assertEqual(card.data["appeals"][0]["source"]["name"], "ТЕСТ Источник клиента")
+        office = self.as_user(self.dispatcher).get(f"/api/companies/{company.data['id']}/")
+        self.assertEqual(office.data["contacts"][0]["full_name"], "ТЕСТ Клиент")
+        self.assertEqual(office.data["appeals"][0]["number"], appeal.data["number"])
+        hidden = self.as_user(self.other).get(f"/api/companies/{company.data['id']}/")
+        self.assertEqual(hidden.status_code, 404)
+        self.assertTrue(Funnel.objects.filter(is_default=True, name="ТЕСТ Общая").exists())
+
+    def test_dispatcher_hands_appeal_without_showing_phone_to_agent(self):
+        from .models import Notification, StaffProfile
+
+        StaffProfile.objects.create(user=self.agent, region="ТЕСТ Регион 1", specialization="ТЕСТ Организация")
+        StaffProfile.objects.create(user=self.other, region="ТЕСТ Регион 2", specialization="ТЕСТ Выезд")
+        dispatcher = self.as_user(self.dispatcher)
+        created = dispatcher.post(
+            "/api/appeals/",
+            {
+                "phone": "+7 000 888-00-01",
+                "person_name": "ТЕСТ Заказчик",
+                "summary": "ТЕСТ. Передача +7 000 888-00-01",
+                "is_test": True,
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertFalse(created.data["phone_withheld"])
+        board = dispatcher.get("/api/distribution/")
+        self.assertEqual(board.status_code, 200, board.data)
+        self.assertTrue(any(item["id"] == created.data["id"] for item in board.data["queue"]))
+        agent_row = next(item for item in board.data["agents"] if item["id"] == self.agent.id)
+        self.assertEqual(agent_row["region"], "ТЕСТ Регион 1")
+        self.assertEqual(agent_row["specialization"], "ТЕСТ Организация")
+        self.assertIn("open_orders", agent_row)
+        self.assertIn("open_appeals", agent_row)
+        assigned = dispatcher.patch(
+            f"/api/appeals/{created.data['id']}/",
+            {"agent_id": self.agent.id},
+            format="json",
+        )
+        self.assertEqual(assigned.status_code, 200, assigned.data)
+        self.assertTrue(assigned.data["phone_withheld"])
+        self.assertIn("888", assigned.data["phone"])
+        refreshed = dispatcher.get("/api/distribution/")
+        self.assertFalse(any(item["id"] == created.data["id"] for item in refreshed.data["queue"]))
+        agent = self.as_user(self.agent)
+        hidden = agent.get(f"/api/appeals/{created.data['id']}/")
+        self.assertEqual(hidden.status_code, 200, hidden.data)
+        self.assertEqual(hidden.data["phone"], "")
+        self.assertTrue(hidden.data["phone_hidden"])
+        self.assertNotIn("888", hidden.data["summary"])
+        self.assertEqual(self.as_user(self.other).get(f"/api/appeals/{created.data['id']}/").status_code, 404)
+        called = agent.post(f"/api/appeals/{created.data['id']}/will-call/", {}, format="json")
+        self.assertEqual(called.status_code, 200, called.data)
+        self.assertEqual(called.data["phone"], "")
+        self.assertIsNotNone(called.data["will_call_at"])
+        self.assertTrue(Notification.objects.filter(user=self.dispatcher, text__contains="позвонит").exists())
+        own = agent.post(
+            "/api/appeals/",
+            {"phone": "+7 000 888-00-02", "summary": "ТЕСТ. У заказчика", "is_test": True},
+            format="json",
+        )
+        self.assertEqual(own.status_code, 201, own.data)
+        self.assertIn("888", own.data["phone"])
+        self.assertFalse(own.data["phone_withheld"])
+        made = dispatcher.post(
+            f"/api/appeals/{created.data['id']}/create-order/",
+            {"contact_mode": "new"},
+            format="json",
+        )
+        self.assertEqual(made.status_code, 201, made.data)
+        self.assertEqual(made.data["stage"], Order.Stage.HANDED_TO_AGENT)
+        self.assertIn("888", made.data["customer_phone"])
+        seen = agent.get(f"/api/orders/{made.data['id']}/")
+        self.assertEqual(seen.status_code, 200, seen.data)
+        self.assertEqual(seen.data["customer_phone"], "")
+        self.assertTrue(seen.data["phone_hidden"])
+        self.assertEqual(seen.data["stage"], Order.Stage.HANDED_TO_AGENT)
+        self.assertFalse(seen.data["access"]["close_order"])
+        self.assertEqual(agent.get(f"/api/orders/{self.foreign.id}/").status_code, 404)
+        kept = agent.patch(
+            f"/api/orders/{made.data['id']}/",
+            {"comment": "ТЕСТ. Карточка без номера"},
+            format="json",
+        )
+        self.assertEqual(kept.status_code, 200, kept.data)
+        self.assertEqual(kept.data["comment"], "ТЕСТ. Карточка без номера")
+        self.assertEqual(
+            agent.patch(
+                f"/api/orders/{made.data['id']}/",
+                {"comment": "ТЕСТ. Переписать комментарий"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        still = dispatcher.get(f"/api/orders/{made.data['id']}/")
+        self.assertIn("888", still.data["customer_phone"])
+
+    def test_repeat_recommendation_agent_lead_and_paid_status(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from .models import AutomationSetting, Contact, Notification
+
+        contact = Contact.objects.create(full_name="ТЕСТ Рекомендатель", phone="+7 000 321-00-01", is_test=True)
+        Order.objects.create(
+            number="ЗАК-ПОВТОР",
+            agent=self.agent,
+            is_test=True,
+            appeal=Appeal.objects.create(
+                number="ОБР-ПОВТОР",
+                phone="+7 000 321-00-02",
+                summary="ТЕСТ. Прошлый",
+                status=Appeal.Status.ORDER_CREATED,
+                is_test=True,
+            ),
+        )
+        dispatcher = self.as_user(self.dispatcher)
+        created = dispatcher.post(
+            "/api/appeals/",
+            {"phone": "+7 000 321-00-02", "summary": "ТЕСТ. Снова", "is_test": True},
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertTrue(created.data["is_repeat"])
+        self.assertTrue(created.data["possible_matches"]["orders"])
+        recommended = dispatcher.patch(
+            f"/api/appeals/{created.data['id']}/",
+            {"recommender_id": contact.id},
+            format="json",
+        )
+        self.assertEqual(recommended.status_code, 200, recommended.data)
+        self.assertEqual(recommended.data["source"]["name"], "Рекомендация")
+        self.assertEqual(recommended.data["recommender"]["name"], "ТЕСТ Рекомендатель")
+        agent = self.as_user(self.agent)
+        own = agent.post(
+            "/api/appeals/",
+            {"phone": "+7 000 321-00-09", "summary": "ТЕСТ. Заявка агента", "is_test": True},
+            format="json",
+        )
+        self.assertEqual(own.status_code, 201, own.data)
+        self.assertEqual(own.data["source"]["name"], "Агент")
+        self.assertEqual(own.data["agent"]["id"], self.agent.id)
+        self.assertEqual(own.data["attracted_by"]["id"], self.agent.id)
+        self.assertEqual(self.as_user(self.director).get(f"/api/appeals/{own.data['id']}/").status_code, 200)
+        self.assertEqual(self.as_user(self.admin).get(f"/api/appeals/{own.data['id']}/").status_code, 404)
+        order = Order.objects.create(number="ЗАК-ОПЛАТА", agent=self.agent, stage=Order.Stage.IN_WORK, is_test=True)
+        line = self.as_user(self.admin).post(
+            f"/api/orders/{order.id}/lines/",
+            {"name": "ТЕСТ Гроб", "quantity": "1", "price": "100.00"},
+            format="json",
+        )
+        self.assertEqual(line.status_code, 201, line.data)
+        paid = agent.post(
+            f"/api/orders/{order.id}/payments/",
+            {
+                "amount": "40.00",
+                "paid_on": "2026-11-02",
+                "method": "cash",
+                "confirmation_file": SimpleUploadedFile("part.txt", b"cash"),
+            },
+        )
+        self.assertEqual(paid.status_code, 201, paid.data)
+        order.refresh_from_db()
+        self.assertEqual(order.stage, Order.Stage.PAID)
+        detail = agent.get(f"/api/orders/{order.id}/")
+        self.assertEqual(detail.data["stage_label"], "Оплачен частично")
+        setting = AutomationSetting.objects.get(code="agent_accept_minutes")
+        self.assertIsNone(setting.minutes)
+        waiting = Appeal.objects.create(
+            number="ОБР-ЖДЁТ",
+            summary="ТЕСТ. Ждёт принятия",
+            status=Appeal.Status.NEW,
+            agent=self.agent,
+            assigned_at=timezone.now() - timedelta(minutes=30),
+            is_test=True,
+        )
+        self.assertEqual(dispatcher.get("/api/distribution/").status_code, 200)
+        waiting.refresh_from_db()
+        self.assertEqual(waiting.agent_id, self.agent.id)
+        setting.minutes = 10
+        setting.save(update_fields=["minutes"])
+        board = dispatcher.get("/api/distribution/")
+        self.assertEqual(board.status_code, 200, board.data)
+        waiting.refresh_from_db()
+        self.assertNotEqual(waiting.agent_id, self.agent.id)
+        self.assertTrue(Notification.objects.filter(user=self.dispatcher, text__contains="не принята").exists())
+        kpi = agent.get("/api/kpi/")
+        self.assertEqual(kpi.status_code, 200, kpi.data)
+        self.assertEqual(kpi.data["scope"], "own")
+        cash = agent.get("/api/cash/")
+        self.assertEqual(cash.status_code, 200, cash.data)
+        self.assertIn("40.00", cash.data["total"])
+
+    def test_logistician_desk_forms_tasks_and_moves_refused_transport(self):
+        from .models import Notification, OrderLine, Place, StaffProfile
+
+        Contractor.objects.get_or_create(
+            code="transport_2",
+            defaults={"name": "ТЕСТ Транспортная компания 2", "is_test": True},
+        )
+        morgue = Place.objects.create(name="ТЕСТ Морг", address="ТЕСТ улица 1", is_morgue=True, is_test=True)
+        farewell = Place.objects.create(name="ТЕСТ Кладбище", address="ТЕСТ улица 2", is_test=True)
+        StaffProfile.objects.create(user=self.agent, phone="+7 000 200-00-11")
+        self.own.morgue = morgue
+        self.own.planned_place = farewell
+        self.own.belongings_delivery_at = timezone.now()
+        self.own.farewell_departure_at = timezone.now()
+        self.own.save()
+        OrderLine.objects.create(order=self.own, name="ТЕСТ Венок", quantity="2", unit="шт.", price="10.00")
+        OrderLine.objects.create(order=self.own, name="ТЕСТ Катафалк", quantity="1", unit="услуга", price="10.00")
+        admin = self.as_user(self.admin)
+        desk = admin.get("/api/logistics/")
+        self.assertEqual(desk.status_code, 200, desk.data)
+        self.assertIn(self.own.id, {row["id"] for row in desk.data["desk"]["new_orders"]})
+        self.assertIsNone(desk.data["desk"]["accept_limit_minutes"])
+        goods = admin.post(f"/api/orders/{self.own.id}/handoff/", {"target": "favorit"}, format="json")
+        self.assertEqual(goods.status_code, 200, goods.data)
+        self.assertEqual(goods.data["accept_state"], "pending")
+        names = [item["name"] for item in goods.data["task_brief"]["goods"]]
+        self.assertEqual(names, ["ТЕСТ Венок"])
+        self.assertIn("ТЕСТ Морг", goods.data["task_brief"]["morgue"])
+        self.assertEqual(goods.data["task_brief"]["agent"]["phone"], "+7 000 200-00-11")
+        transport = admin.post(
+            f"/api/orders/{self.own.id}/handoff/",
+            {"target": "transport", "contractor_code": "transport_1"},
+            format="json",
+        )
+        self.assertEqual(transport.status_code, 200, transport.data)
+        self.assertEqual(transport.data["task_brief"]["hearse"][0]["name"], "ТЕСТ Катафалк")
+        self.assertIn("→", transport.data["task_brief"]["route"])
+        self.assertEqual(transport.data["task_brief"]["agent"]["name"], "ТЕСТ agent-user")
+        gone = admin.get("/api/logistics/")
+        self.assertNotIn(self.own.id, {row["id"] for row in gone.data["desk"]["new_orders"]})
+        Assignment.objects.filter(pk=goods.data["id"]).update(sent_at=timezone.now() - timedelta(minutes=30))
+        quiet = admin.get("/api/logistics/")
+        self.assertEqual(quiet.status_code, 200)
+        self.assertFalse(Notification.objects.filter(user=self.admin, text__contains="не подтвердил").exists())
+        setting = AutomationSetting.objects.get(code="contractor_accept_minutes")
+        self.assertIsNone(setting.minutes)
+        setting.minutes = 10
+        setting.save(update_fields=["minutes"])
+        reminded = admin.get("/api/logistics/")
+        self.assertEqual(reminded.status_code, 200)
+        notes = Notification.objects.filter(user=self.admin, text__contains="не подтвердил")
+        self.assertEqual(notes.count(), 1)
+        self.assertIn(self.own.number, notes.first().text)
+        admin.get("/api/logistics/")
+        self.assertEqual(Notification.objects.filter(user=self.admin, text__contains="не подтвердил").count(), 1)
+        stage = Order.objects.get(pk=self.own.id).stage
+        accepted = admin.post(
+            f"/api/orders/{self.own.id}/contractor/",
+            {"kind": "goods", "decision": "accepted"},
+            format="json",
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        self.assertEqual(accepted.data["accept_state"], "accepted")
+        self.own.refresh_from_db()
+        self.assertEqual(self.own.stage, stage)
+        refused = admin.post(
+            f"/api/orders/{self.own.id}/contractor/",
+            {"kind": "transport", "decision": "refused"},
+            format="json",
+        )
+        self.assertEqual(refused.status_code, 200, refused.data)
+        self.assertEqual(refused.data["contractor"]["name"], "ТЕСТ Транспортная компания 2")
+        self.assertEqual(refused.data["accept_state"], "pending")
+        self.assertEqual(Assignment.objects.filter(order=self.own, kind=Assignment.Kind.TRANSPORT).count(), 1)
+        self.assertTrue(Notification.objects.filter(user=self.admin, text__contains="передано в ТК 2").exists())
+        second = admin.post(
+            f"/api/orders/{self.own.id}/contractor/",
+            {"kind": "transport", "decision": "refused"},
+            format="json",
+        )
+        self.assertEqual(second.status_code, 200, second.data)
+        self.assertEqual(second.data["accept_state"], "refused")
+        self.assertEqual(second.data["contractor"]["name"], "ТЕСТ Транспортная компания 2")
+        self.assertEqual(
+            self.as_user(self.agent).post(
+                f"/api/orders/{self.own.id}/contractor/",
+                {"kind": "goods", "decision": "accepted"},
+                format="json",
+            ).status_code,
+            403,
+        )
+
+    def test_director_reads_calls_logistics_and_distribution(self):
+        director = self.as_user(self.director)
+        self.assertEqual(director.get("/api/calls/").status_code, 200)
+        self.assertEqual(director.get("/api/logistics/").status_code, 200)
+        self.assertEqual(director.get("/api/distribution/").status_code, 200)
+        self.assertEqual(
+            director.post("/api/calls/", {"direction": "incoming", "phone": "+7 000 111-00-09"}, format="json").status_code,
+            403,
+        )
+        self.assertEqual(self.as_user(self.dispatcher).get("/api/logistics/").status_code, 403)
+        self.assertEqual(self.as_user(self.agent).get("/api/calls/").status_code, 403)
+
+    def test_order_card_moves_between_roles(self):
+        from .models import Place
+
+        dispatcher = self.as_user(self.dispatcher)
+        agent = self.as_user(self.agent)
+        other = self.as_user(self.other)
+        admin = self.as_user(self.admin)
+        director = self.as_user(self.director)
+        appeal = dispatcher.post(
+            "/api/appeals/",
+            {
+                "phone": "+7 000 640-00-01",
+                "person_name": "ТЕСТ Заказчик цепочки",
+                "summary": "ТЕСТ. Цепочка карточки",
+                "is_test": True,
+            },
+            format="json",
+        )
+        self.assertEqual(appeal.status_code, 201, appeal.data)
+        assigned = dispatcher.patch(
+            f"/api/appeals/{appeal.data['id']}/",
+            {"agent_id": self.agent.id},
+            format="json",
+        )
+        self.assertEqual(assigned.status_code, 200, assigned.data)
+        self.assertIsNone(assigned.data["accepted_at"])
+        made = dispatcher.post(
+            f"/api/appeals/{appeal.data['id']}/create-order/",
+            {"contact_mode": "new"},
+            format="json",
+        )
+        self.assertEqual(made.status_code, 201, made.data)
+        order_id = made.data["id"]
+        self.assertEqual(made.data["stage"], Order.Stage.HANDED_TO_AGENT)
+        self.assertIn("640", made.data["customer_phone"])
+        hidden = agent.get(f"/api/orders/{order_id}/")
+        self.assertEqual(hidden.status_code, 200, hidden.data)
+        self.assertEqual(hidden.data["stage"], Order.Stage.HANDED_TO_AGENT)
+        self.assertEqual(hidden.data["customer_phone"], "")
+        self.assertTrue(hidden.data["phone_hidden"])
+        self.assertTrue(hidden.data["access"]["take_appeal"])
+        self.assertEqual(other.get(f"/api/orders/{order_id}/").status_code, 404)
+        self.assertEqual(admin.get(f"/api/orders/{order_id}/").status_code, 404)
+        self.assertEqual(director.post(f"/api/orders/{order_id}/take/", {}, format="json").status_code, 403)
+        called = agent.post(f"/api/orders/{order_id}/will-call/", {}, format="json")
+        self.assertEqual(called.status_code, 200, called.data)
+        self.assertEqual(called.data["customer_phone"], "")
+        taken = agent.post(f"/api/orders/{order_id}/take/", {}, format="json")
+        self.assertEqual(taken.status_code, 200, taken.data)
+        self.assertEqual(taken.data["stage"], Order.Stage.IN_WORK)
+        self.assertEqual(taken.data["stage_label"], "В работе")
+        self.assertFalse(taken.data["access"]["take_appeal"])
+        self.assertTrue(taken.data["phone_hidden"])
+        change = agent.post(
+            f"/api/orders/{order_id}/change-request/",
+            {"text": "ТЕСТ. Уточнить время"},
+            format="json",
+        )
+        self.assertEqual(change.status_code, 201, change.data)
+        seen = director.get(f"/api/orders/{order_id}/")
+        self.assertEqual(seen.status_code, 200, seen.data)
+        self.assertTrue(any(item["text"] == "ТЕСТ. Уточнить время" for item in seen.data["change_requests"]))
+        self.assertEqual(admin.get(f"/api/orders/{order_id}/").status_code, 200)
+        line = admin.post(
+            f"/api/orders/{order_id}/lines/",
+            {"name": "ТЕСТ Венок", "quantity": "1", "price": "100.00"},
+            format="json",
+        )
+        self.assertEqual(line.status_code, 201, line.data)
+        admin.post(
+            f"/api/orders/{order_id}/lines/",
+            {"name": "ТЕСТ Катафалк", "quantity": "1", "price": "50.00"},
+            format="json",
+        )
+        paid = agent.post(
+            f"/api/orders/{order_id}/payments/",
+            {
+                "amount": "40.00",
+                "paid_on": "2026-11-03",
+                "method": "cash",
+                "confirmation_file": SimpleUploadedFile("receipt.txt", b"cash"),
+            },
+        )
+        self.assertEqual(paid.status_code, 201, paid.data)
+        card = agent.get(f"/api/orders/{order_id}/")
+        self.assertEqual(card.data["stage"], Order.Stage.PAID)
+        self.assertEqual(card.data["stage_label"], "Оплачен частично")
+        morgue = Place.objects.create(name="ТЕСТ Морг цепочки", address="ТЕСТ морг", is_morgue=True, is_test=True)
+        place = Place.objects.create(name="ТЕСТ Прощание", address="ТЕСТ кладбище", is_test=True)
+        filled = admin.patch(
+            f"/api/orders/{order_id}/",
+            {
+                "morgue_id": morgue.id,
+                "planned_place_id": place.id,
+                "belongings_delivery_at": "2026-11-04T09:00:00+03:00",
+                "farewell_departure_at": "2026-11-04T13:00:00+03:00",
+            },
+            format="json",
+        )
+        self.assertEqual(filled.status_code, 200, filled.data)
+        goods = admin.post(f"/api/orders/{order_id}/handoff/", {"target": "favorit"}, format="json")
+        self.assertEqual(goods.status_code, 200, goods.data)
+        self.assertEqual(agent.get(f"/api/orders/{order_id}/").data["stage"], Order.Stage.HANDED_TO_CONTRACTORS)
+        transport = admin.post(
+            f"/api/orders/{order_id}/handoff/",
+            {"target": "transport", "contractor_code": "transport_1"},
+            format="json",
+        )
+        self.assertEqual(transport.status_code, 200, transport.data)
+        self.assertEqual(
+            admin.post(f"/api/orders/{order_id}/milestone/", {"status": "goods_delivered"}, format="json").status_code,
+            200,
+        )
+        self.assertEqual(
+            admin.post(
+                f"/api/orders/{order_id}/milestone/",
+                {"status": "transport_assigned"},
+                format="json",
+            ).status_code,
+            200,
+        )
+        supplied = agent.get(f"/api/orders/{order_id}/")
+        self.assertEqual(supplied.data["stage"], Order.Stage.SUPPLIED)
+        self.assertFalse(supplied.data["access"]["close_order"])
+        self.assertEqual(agent.post(f"/api/orders/{order_id}/close/", {}, format="json").status_code, 403)
+        closed = director.post(f"/api/orders/{order_id}/close/", {}, format="json")
+        self.assertEqual(closed.status_code, 200, closed.data)
+        self.assertEqual(closed.data["stage"], Order.Stage.COMPLETED)
+        self.assertEqual(closed.data["stage_label"], "Выполнен")
+        self.assertEqual(agent.get(f"/api/orders/{order_id}/").status_code, 403)
+
+        fresh = dispatcher.post(
+            "/api/orders/",
+            {
+                "new_customer_name": "ТЕСТ Без обращения",
+                "new_customer_phone": "+7 000 640-00-02",
+                "is_test": True,
+            },
+            format="json",
+        )
+        self.assertEqual(fresh.status_code, 201, fresh.data)
+        self.assertEqual(fresh.data["stage"], Order.Stage.CREATED)
+        handed = dispatcher.patch(
+            f"/api/orders/{fresh.data['id']}/",
+            {"agent_id": self.agent.id},
+            format="json",
+        )
+        self.assertEqual(handed.status_code, 200, handed.data)
+        self.assertEqual(handed.data["stage"], Order.Stage.HANDED_TO_AGENT)
+        self.assertIn("640", handed.data["customer_phone"])
+        moved = dispatcher.patch(
+            f"/api/orders/{fresh.data['id']}/",
+            {"agent_id": self.other.id},
+            format="json",
+        )
+        self.assertEqual(moved.status_code, 200, moved.data)
+        self.assertEqual(moved.data["stage"], Order.Stage.HANDED_TO_AGENT)
+        self.assertEqual(agent.get(f"/api/orders/{fresh.data['id']}/").status_code, 404)
+        waiting = other.get(f"/api/orders/{fresh.data['id']}/")
+        self.assertTrue(waiting.data["access"]["take_appeal"])
+        self.assertEqual(waiting.data["customer_phone"], "")
+        accepted = other.post(f"/api/orders/{fresh.data['id']}/take/", {}, format="json")
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        self.assertEqual(accepted.data["stage"], Order.Stage.IN_WORK)
+        ask = other.post(
+            f"/api/orders/{fresh.data['id']}/cancellation-request/",
+            {"reason": "ТЕСТ. Ошибочная карточка"},
+            format="json",
+        )
+        self.assertEqual(ask.status_code, 200, ask.data)
+        self.assertEqual(ask.data["stage"], Order.Stage.IN_WORK)
+        rejected = director.post(
+            f"/api/orders/{fresh.data['id']}/cancellation-request/reject/",
+            {"note": "ТЕСТ. Продолжаем"},
+            format="json",
+        )
+        self.assertEqual(rejected.status_code, 200, rejected.data)
+        self.assertEqual(rejected.data["cancellation_state"], "rejected")
+        self.assertEqual(rejected.data["stage"], Order.Stage.IN_WORK)
+        again = other.post(
+            f"/api/orders/{fresh.data['id']}/cancellation-request/",
+            {"reason": "ТЕСТ. Всё же отмена"},
+            format="json",
+        )
+        self.assertEqual(again.status_code, 200, again.data)
+        annulled = director.post(f"/api/orders/{fresh.data['id']}/annul/", {}, format="json")
+        self.assertEqual(annulled.status_code, 200, annulled.data)
+        self.assertEqual(annulled.data["stage"], Order.Stage.CANCELLED)
+        self.assertEqual(other.delete(f"/api/orders/{fresh.data['id']}/").status_code, 403)
+
+        own = agent.post(
+            "/api/orders/",
+            {
+                "new_customer_name": "ТЕСТ Свой заказчик",
+                "new_customer_phone": "+7 000 640-00-03",
+                "comment": "ТЕСТ. Заказ от агента",
+                "is_test": True,
+            },
+            format="json",
+        )
+        self.assertEqual(own.status_code, 201, own.data)
+        self.assertEqual(own.data["stage"], Order.Stage.IN_WORK)
+        self.assertEqual(own.data["agent"]["id"], self.agent.id)
+        self.assertEqual(own.data["attracted_by"]["id"], self.agent.id)
+        self.assertIn("640", own.data["customer_phone"])
+        self.assertFalse(own.data["phone_hidden"])
+        self.assertFalse(own.data["access"]["take_appeal"])
+        lead = director.get(f"/api/appeals/{own.data['appeal']['id']}/")
+        self.assertEqual(lead.status_code, 200, lead.data)
+        self.assertEqual(lead.data["source"]["name"], "Агент")
+        self.assertEqual(lead.data["attracted_by"]["id"], self.agent.id)
+        self.assertIn("640", lead.data["phone"])
+        self.assertEqual(admin.get(f"/api/orders/{own.data['id']}/").status_code, 200)
+        self.assertEqual(admin.get(f"/api/appeals/{own.data['appeal']['id']}/").status_code, 404)
+        desk = admin.get("/api/logistics/")
+        self.assertIn(own.data["id"], {row["id"] for row in desk.data["desk"]["new_orders"]})
+
+    def test_only_dispatcher_and_director_reassign_the_agent(self):
+        agent = self.as_user(self.agent)
+        dropped = agent.patch(f"/api/orders/{self.own.id}/", {"agent_id": None}, format="json")
+        self.assertEqual(dropped.status_code, 403)
+        self.assertIn("не снимает", dropped.data["detail"])
+        self.own.refresh_from_db()
+        self.assertEqual(self.own.agent_id, self.agent.id)
+        passed = agent.patch(f"/api/orders/{self.own.id}/", {"agent_id": self.other.id}, format="json")
+        self.assertEqual(passed.status_code, 403)
+        self.own.refresh_from_db()
+        self.assertEqual(self.own.agent_id, self.agent.id)
+        logistician = self.as_user(self.admin)
+        blocked = logistician.patch(f"/api/orders/{self.own.id}/", {"agent_id": self.other.id}, format="json")
+        self.assertEqual(blocked.status_code, 403)
+        self.assertIn("диспетчер или директор", blocked.data["detail"])
+        created = logistician.post(
+            "/api/orders/",
+            {"new_customer_name": "ТЕСТ Без агента логиста", "agent_id": self.agent.id, "is_test": True},
+            format="json",
+        )
+        self.assertEqual(created.status_code, 403)
+        director = self.as_user(self.director)
+        moved = director.patch(f"/api/orders/{self.own.id}/", {"agent_id": self.other.id}, format="json")
+        self.assertEqual(moved.status_code, 200, moved.data)
+        self.assertEqual(moved.data["agent"]["id"], self.other.id)
+        self.assertTrue(moved.data["phone_withheld"])
+        comment = director.patch(f"/api/orders/{self.own.id}/", {"comment": "ТЕСТ. Директор не правит карточку"}, format="json")
+        self.assertEqual(comment.status_code, 403)
+        dispatcher = self.as_user(self.dispatcher)
+        back = dispatcher.patch(f"/api/orders/{self.own.id}/", {"agent_id": self.agent.id}, format="json")
+        self.assertEqual(back.status_code, 200, back.data)
+        self.assertEqual(back.data["agent"]["id"], self.agent.id)
+        self.assertEqual(back.data["stage"], Order.Stage.HANDED_TO_AGENT)
+
+    def test_agent_catalog_sections_and_closed_card(self):
+        from .models import CatalogSection
+
+        names = [
+            "Гробы",
+            "Кресты на могилу",
+            "Урны для праха",
+            "Венки ритуальные",
+            "Аксессуары и фоторамки",
+            "Венки из живых цветов",
+            "Одежда ритуальная",
+            "Текстиль в гроб",
+            "Фурнитура",
+        ]
+        self.assertEqual(list(CatalogSection.objects.order_by("sort_order", "id").values_list("name", flat=True)), names)
+        agent = self.as_user(self.agent)
+        full = agent.get("/api/directories/sections/")
+        self.assertEqual(full.status_code, 200, full.data)
+        self.assertEqual(full.data["count"], 9)
+        sections = agent.get("/api/directories/sections/?filled=1")
+        self.assertEqual(sections.status_code, 200, sections.data)
+        shown = [row["name"] for row in sections.data["results"]]
+        self.assertEqual(shown, names)
+        empty = {row["name"]: row["groups"] for row in sections.data["results"]}
+        self.assertEqual(empty["Венки из живых цветов"], [])
+        self.assertEqual(empty["Фурнитура"], [])
+        coffins = next(row for row in sections.data["results"] if row["name"] == "Гробы")
+        self.assertEqual(
+            [row["name"] for row in coffins["groups"]],
+            [
+                "Гробы обитые тканью",
+                "Гробы лакированные стандартные",
+                "Гробы лакированные колоды (полуторные)",
+                "Гробы лакированные спецколоды (двойные)",
+                "Гробы двухкрышечные",
+                "Гробы цинковые",
+            ],
+        )
+        from .models import Product
+
+        cross = Product.objects.get(sku="ПР-047")
+        silver = self.checkout_with_line(agent, {"product_id": cross.id, "color": "Белый (Серебро)", "price": "1.00"})
+        self.assertEqual(silver.status_code, 201, silver.data)
+        self.assertEqual(silver.data["lines"][0]["name"], 'Набор для погребения габардин "Крест" (Белый (Серебро))')
+        self.assertEqual(silver.data["lines"][0]["price"], "3500.00")
+        self.assertEqual(self.checkout_with_line(agent, {"product_id": cross.id}).status_code, 400)
+        dress = Product.objects.get(sku="о-004")
+        beige = self.checkout_with_line(agent, {"product_id": dress.id, "color": "Бежевый", "price": "1.00"})
+        self.assertEqual(beige.status_code, 201, beige.data)
+        self.assertEqual(beige.data["lines"][0]["name"], "Комплект Символического одеяния женский для погребения (Бежевый)")
+        self.assertEqual(beige.data["lines"][0]["price"], "5500.00")
+        self.assertEqual(self.checkout_with_line(agent, {"product_id": dress.id}).status_code, 400)
+        figured = Product.objects.get(sku="КДС-17")
+        light = self.checkout_with_line(agent, {"product_id": figured.id, "color": "Светлый", "price": "1.00"})
+        self.assertEqual(light.status_code, 201, light.data)
+        self.assertEqual(light.data["lines"][0]["name"], 'Крест на могилу сосновый фигурный с орнаментом (Светлый)')
+        self.assertEqual(light.data["lines"][0]["price"], "8950.00")
+        self.assertEqual(self.checkout_with_line(agent, {"product_id": figured.id}).status_code, 400)
+        lacquer = Product.objects.get(sku="УРД-4/4Л")
+        dark = self.checkout_with_line(agent, {"product_id": lacquer.id, "color": "Темный", "price": "1.00"})
+        self.assertEqual(dark.status_code, 201, dark.data)
+        self.assertEqual(dark.data["lines"][0]["name"], "Урна для праха деревянная 4/4 Лак (Темный)")
+        self.assertEqual(dark.data["lines"][0]["price"], "8500.00")
+        self.assertEqual(self.checkout_with_line(agent, {"product_id": lacquer.id}).status_code, 400)
+        self.assertEqual(agent.post(f"/api/orders/{self.own.id}/lines/", {"product_id": cross.id}, format="json").status_code, 403)
+        self.own.stage = Order.Stage.COMPLETED
+        self.own.save(update_fields=["stage"])
+        self.assertEqual(agent.get(f"/api/orders/{self.own.id}/").status_code, 403)
+        listed = agent.get("/api/orders/")
+        self.assertIn(self.own.id, {row["id"] for row in listed.data["results"]})
+        from .models import Product
+
+        textile = Product.objects.get(sku="ПР-104")
+        self.assertEqual(textile.section.name, "Текстиль в гроб")
+        self.assertEqual(textile.group.name, "Комплекты")
+        self.assertEqual(textile.name, "Набор атласный с узким серебряным кружевом")
+        self.assertEqual(str(textile.default_price), "2200.00")
+        self.assertFalse(textile.is_hidden)
+        visible = Product.objects.filter(section__name="Текстиль в гроб", is_hidden=False)
+        self.assertEqual(visible.count(), 17)
+        batiste = Product.objects.get(sku="ПР-005")
+        self.assertEqual(batiste.name, 'Набор для погребения "Батист" с вышивкой и атласной лентой')
+        self.assertEqual(str(batiste.default_price), "8500.00")
+        self.assertEqual(batiste.group.name, "Комплекты")
+        self.assertFalse(batiste.is_hidden)
+        self.assertEqual(batiste.image, "/catalog/tekstil-v-grob/pr-005.jpg")
+        self.assertEqual(set(visible.values_list("group__name", flat=True)), {"Комплекты"})
+        cross = Product.objects.get(sku="ПР-047")
+        self.assertEqual(cross.options["colors"], ["Белый (Серебро)", "Золотой"])
+        clothing = Product.objects.get(sku="о-021")
+        self.assertEqual(clothing.section.name, "Одежда ритуальная")
+        self.assertTrue(clothing.is_hidden)
+        dress = Product.objects.get(sku="о-004")
+        self.assertEqual(dress.options["colors"], [
+            "Бежевый",
+            "Бордо",
+            "Зелёный",
+            "Коричневый",
+            "Розовый",
+            "Светло-зеленый",
+            "Синий",
+            "Сиреневый",
+            "Темно-зеленый",
+            "Фиолетовый",
+        ])
+        self.assertEqual(str(dress.default_price), "5500.00")
+        visible = Product.objects.filter(section__name="Одежда ритуальная", is_hidden=False)
+        self.assertEqual(set(visible.values_list("sku", flat=True)), {"о-004", "о-004/5", "о-018", "о-019", "о-020", "ОМ"})
+        self.assertEqual(set(visible.values_list("group_id", flat=True)), {None})
+        hidden_cross = Product.objects.get(sku="КДС-02")
+        self.assertTrue(hidden_cross.is_hidden)
+        grave = Product.objects.get(sku="КДС-17")
+        self.assertEqual(grave.section.name, "Кресты на могилу")
+        self.assertEqual(grave.group.name, "Сосновые кресты")
+        self.assertEqual(grave.options["colors"], ["Светлый", "Темный"])
+        self.assertEqual(str(grave.default_price), "8950.00")
+        crosses = Product.objects.filter(section__name="Кресты на могилу", is_hidden=False)
+        self.assertEqual(
+            set(crosses.values_list("sku", flat=True)),
+            {"КДС-01", "КДС-10", "КДС-04", "КДС-54", "КДС-17", "КДС-16", "КДЦУ-2", "КДЦУ-3", "КДЦУ-1", "КДС-169", "КДЭ-03", "КДС-166", "КДЭ-03К"},
+        )
+        self.assertEqual(set(crosses.values_list("group__name", flat=True)), {"Сосновые кресты"})
+        hidden_urn = Product.objects.get(sku="ТР-01")
+        self.assertEqual(hidden_urn.section.name, "Урны для праха")
+        self.assertTrue(hidden_urn.is_hidden)
+        lacquer = Product.objects.get(sku="УРД-4/4Л")
+        self.assertEqual(lacquer.options["colors"], ["Светлый", "Темный"])
+        self.assertEqual(str(lacquer.default_price), "8500.00")
+        wood = Product.objects.get(sku="УРД-2/6Л")
+        self.assertEqual(wood.options["colors"], ["Светлый", "Серебро", "Темный"])
+        urns = Product.objects.filter(section__name="Урны для праха", is_hidden=False)
+        self.assertEqual(
+            set(urns.values_list("sku", flat=True)),
+            {
+                "УПБ-007",
+                "УПБ-003",
+                "УПЧ-001",
+                "УРД-БЗ.1",
+                "УРД-БЗ",
+                "УРД-2/6Л",
+                "УКР-2",
+                "УКР-1",
+                "УРД-9.1",
+                "УРД-4/4Л",
+                "УРД-4/4Э",
+                "ЛМУ-1/24 Ч",
+                "ЛМУ-1/24 М",
+                "ЛМУ-1/24 Б",
+                "ЛМУ-1/24 МБ",
+                "ЛМУ-6/24п ЗИ",
+                "МО-1КРВ",
+                "МО-АВ",
+                "ОБ-1",
+            },
+        )
+        self.assertEqual(set(urns.values_list("group_id", flat=True)), {None})
+        hidden_plaque = Product.objects.get(sku="ТМК-01")
+        self.assertTrue(hidden_plaque.is_hidden)
+        plaque = Product.objects.get(sku="K1-2ч")
+        self.assertEqual(plaque.section.name, "Аксессуары и фоторамки")
+        self.assertIsNone(plaque.group_id)
+        self.assertEqual(plaque.name, "Комплект №1 черный (А4, 30*21 см)")
+        self.assertEqual(str(plaque.default_price), "8200.00")
+        plaques = Product.objects.filter(section__name="Аксессуары и фоторамки", is_hidden=False)
+        self.assertEqual(
+            set(plaques.values_list("sku", flat=True)),
+            {"Т", "K1-2ч", "K1-1с", "K3-3 воинский", "K3-3", "K3-1с", "K2-2ч", "K2-1с", "K5-2ч", "K5-1с", "K5-3з"},
+        )
+        self.assertEqual(set(plaques.values_list("group_id", flat=True)), {None})
+        from decimal import Decimal
+
+        from rest_framework.exceptions import ValidationError
+
+        from .services import catalog_line_price
+
+        wreaths = Product.objects.filter(group__name="Элитные венки", is_hidden=False)
+        self.assertEqual(
+            set(wreaths.values_list("sku", flat=True)),
+            {
+                "Виэ-01",
+                "Виэ-02",
+                "Виэ-03",
+                "Виэ-04",
+                "Виэ-10",
+                "Виэ-14",
+                "Виэ-15",
+                "Виэ-17",
+                "Виэ-18",
+                "Виэ-19",
+                "Виэ-20",
+                "Виэ-22",
+                "Виэ-23",
+                "Виэ-25",
+                "Виэ-27",
+                "Вив-01",
+                "Вив-03",
+            },
+        )
+        self.assertEqual(set(wreaths.values_list("group__name", flat=True)), {"Элитные венки"})
+        plain = Product.objects.get(sku="Виэ-01")
+        self.assertEqual(plain.name, 'Венок "Элит" № 1')
+        self.assertEqual(str(plain.default_price), "8500.00")
+        self.assertEqual(plain.options, {})
+        self.assertTrue(Product.objects.get(sku="Виэ-б/н").is_hidden)
+        self.assertTrue(Product.objects.get(sku="Виэ-12").is_hidden)
+        tall = Product.objects.get(sku="Виэ-02")
+        self.assertEqual(
+            tall.options["heights"],
+            [{"name": "110", "price": "8500.00"}, {"name": "140", "price": "10500.00"}],
+        )
+        label, _unit, price = catalog_line_price(tall, {"height": "140"})
+        self.assertEqual(price, Decimal("10500.00"))
+        self.assertIn("140", label)
+        with self.assertRaises(ValidationError):
+            catalog_line_price(tall, {})
+        wide = Product.objects.get(sku="Виэ-23")
+        self.assertEqual([row["name"] for row in wide.options["heights"]], ["110", "120"])
+        standard = Product.objects.filter(group__name="Венки Стандарт", is_hidden=False)
+        self.assertEqual(set(standard.values_list("sku", flat=True)), {"Вис-06", "Вис-08", "Вис-09", "Вис-11", "Вис-12"})
+        self.assertEqual(set(standard.values_list("section__name", flat=True)), {"Венки ритуальные"})
+        self.assertTrue(Product.objects.get(sku="Вис-01").is_hidden)
+        usual = Product.objects.get(sku="Вис-06")
+        self.assertEqual(usual.name, 'Венок "Стандарт" № 6')
+        self.assertEqual(str(usual.default_price), "3500.00")
+        self.assertEqual(
+            usual.options["heights"],
+            [{"name": "110", "price": "3500.00"}, {"name": "90", "price": "2500.00"}],
+        )
+        short_label, _unit, short_price = catalog_line_price(usual, {"height": "90"})
+        self.assertEqual(short_price, Decimal("2500.00"))
+        self.assertIn("90", short_label)
+        lids = Product.objects.filter(group__name="Гробы двухкрышечные", is_hidden=False)
+        self.assertEqual(
+            set(lids.values_list("sku", flat=True)),
+            {
+                "ФХ-2 Л",
+                "ДУБ-02",
+                "ФА-2",
+                "ФХ-2 С",
+                "ФО-2",
+                "ФВА-2 Б",
+                "ФВ-2СК",
+                "ФВА-2 Т",
+                "ФЧ-2 Т",
+                "ФВ-2СН",
+                "ФВ-2К",
+                "ФВ-2",
+                "ФДЛ-2СГ/ТГ",
+                "ФПГР-8.2 С/Т",
+                "ФПГР-4.2 Т/С",
+                "ФЭ-2Т/С/В",
+            },
+        )
+        self.assertEqual(set(lids.values_list("section__name", flat=True)), {"Гробы"})
+        self.assertTrue(Product.objects.get(sku="ФЧ-2 Б").is_hidden)
+        self.assertTrue(Product.objects.get(sku="Ф-8 Т/С").is_hidden)
+        elegant = Product.objects.get(sku="ФЭ-2Т/С/В")
+        self.assertEqual(elegant.name, 'Гроб двухкрышечный "Элегант"')
+        self.assertEqual(str(elegant.default_price), "92000.00")
+        self.assertEqual(elegant.options["colors"], ["Венге", "Светлый", "Темный"])
+        color_label, _unit, color_price = catalog_line_price(elegant, {"color": "Венге"})
+        self.assertEqual(color_price, Decimal("92000.00"))
+        self.assertIn("Венге", color_label)
+        vegas = Product.objects.get(sku="ФВ-2")
+        self.assertEqual(vegas.options, {})
+        self.assertEqual(str(vegas.default_price), "150000.00")
+        halves = Product.objects.filter(group__name="Гробы лакированные колоды (полуторные)", is_hidden=False)
+        self.assertEqual(set(halves.values_list("sku", flat=True)), {"ФТРК-6", "ФСК-4", "ФПУК-4", "ФКЛК-6 С/Т", "ФСИК-6В", "ФВРК-6", "ФБК-6 ТМ/СМ/ТГ/СГ"})
+        self.assertEqual(set(halves.values_list("section__name", flat=True)), {"Гробы"})
+        chest = Product.objects.get(sku="ФТРК-6")
+        self.assertEqual(chest.name, 'Гроб "ТРУНА" 6 гранный колода')
+        self.assertEqual(str(chest.default_price), "29000.00")
+        self.assertEqual(chest.options, {})
+        classic = Product.objects.get(sku="ФКЛК-6 С/Т")
+        self.assertEqual(classic.options["colors"], ["Светлая", "Темная"])
+        self.assertEqual(classic.options["lengths"], ["1.8", "1.9", "2.0", "2.1"])
+        classic_label, _unit, classic_price = catalog_line_price(classic, {"color": "Темная", "length": "2.1"})
+        self.assertEqual(classic_price, Decimal("47000.00"))
+        self.assertIn("Темная", classic_label)
+        self.assertIn("2.1", classic_label)
+        peter = Product.objects.get(sku="ФПУК-4")
+        self.assertEqual(peter.options["lengths"], ["2.0", "2.1"])
+        self.assertNotIn("colors", peter.options)
+        doubles = Product.objects.filter(group__name="Гробы лакированные спецколоды (двойные)", is_hidden=False)
+        self.assertEqual(set(doubles.values_list("sku", flat=True)), {"ФС-СК-4"})
+        self.assertEqual(set(doubles.values_list("section__name", flat=True)), {"Гробы"})
+        special = Product.objects.get(sku="ФС-СК-4")
+        self.assertEqual(special.name, 'Гроб "Стандарт" 4 гранный спецколода')
+        self.assertEqual(str(special.default_price), "45000.00")
+        self.assertEqual(special.options["lengths"], ["1.9", "2.0", "2.1"])
+        self.assertNotIn("colors", special.options)
+        special_label, _unit, special_price = catalog_line_price(special, {"length": "2.1"})
+        self.assertEqual(special_price, Decimal("45000.00"))
+        self.assertIn("2.1", special_label)
+        zinc = Product.objects.filter(group__name="Гробы цинковые", is_hidden=False)
+        self.assertEqual(set(zinc.values_list("sku", flat=True)), {"ЯЦД", "ЯЦТ", "ЯЦС/У", "ЯЦС", "ЯЦК (ЯЦ-004)"})
+        self.assertEqual(set(zinc.values_list("section__name", flat=True)), {"Гробы"})
+        child_box = Product.objects.get(sku="ЯЦД")
+        self.assertEqual(child_box.name, "Ящик цинковый под гроб детский")
+        self.assertEqual(str(child_box.default_price), "12000.00")
+        self.assertEqual(child_box.options, {})
+        body_box = Product.objects.get(sku="ЯЦТ")
+        self.assertEqual(body_box.options["lengths"], ["1.8", "1.9", "2.0"])
+        body_label, _unit, body_price = catalog_line_price(body_box, {"length": "2.0"})
+        self.assertEqual(body_price, Decimal("24500.00"))
+        self.assertIn("2.0", body_label)
+        standard = Product.objects.filter(group__name="Гробы лакированные стандартные", is_hidden=False)
+        self.assertEqual(
+            set(standard.values_list("sku", flat=True)),
+            {
+                "ФКР-6",
+                "Б-4",
+                "ФЭ-6",
+                "Б-6",
+                "Ф-6/1",
+                "ФС-4 Т",
+                "ФС-6",
+                "ФПУ-6",
+                "Ф-4/1",
+                "ФЭР-6 С/Т",
+                "ФСИ-6 СГ/ТМ",
+                "ФКЗ-6Д",
+                "ФКЗ-6В",
+                "ФСИ-6 В",
+                "ФБ-6 СМ/СГ/ТМ/ТГ",
+            },
+        )
+        self.assertEqual(set(standard.values_list("section__name", flat=True)), {"Гробы"})
+        cremona = Product.objects.get(sku="ФКР-6")
+        self.assertEqual(cremona.name, 'Гроб "Кремона" 6 гранный')
+        self.assertEqual(str(cremona.default_price), "23000.00")
+        self.assertEqual(cremona.options, {})
+        catalog = agent.get("/api/directories/products/")
+        self.assertEqual(catalog.data["count"], Product.objects.filter(is_hidden=False).count())
+        self.assertEqual(len(catalog.data["results"]), catalog.data["count"])
+        prices = []
+        by_section = {}
+        for row in catalog.data["results"]:
+            price = float(row["default_price"]) if row["default_price"] is not None else -1
+            prices.append(price)
+            by_section.setdefault(row["section"], []).append(price)
+        self.assertEqual(prices, sorted(prices, reverse=True))
+        for section_id, section_prices in by_section.items():
+            self.assertEqual(section_prices, sorted(section_prices, reverse=True), section_id)
+
+    def test_agent_adds_catalog_product_to_own_order(self):
+        from decimal import Decimal
+
+        from .models import Product
+
+        product = Product.objects.create(
+            name="ТЕСТ Гроб Кремона",
+            sku="ТЕСТ-ФКР",
+            default_price=Decimal("23000.00"),
+            is_test=True,
+        )
+        agent = self.as_user(self.agent)
+        locked = agent.post(f"/api/orders/{self.own.id}/lines/", {"product_id": product.id}, format="json")
+        self.assertEqual(locked.status_code, 403)
+        blank = agent.patch(f"/api/orders/{self.own.id}/", {"client_address": "ТЕСТ. Уже в системе"}, format="json")
+        self.assertEqual(blank.status_code, 403)
+        self.assertIn("Оформить заказ", blank.data["detail"])
+        added = self.checkout_with_line(agent, {"product_id": product.id, "price": "1.00", "name": "Другое"})
+        self.assertEqual(added.status_code, 201, added.data)
+        self.assertEqual(added.data["lines"][0]["name"], "ТЕСТ Гроб Кремона")
+        self.assertEqual(added.data["lines"][0]["price"], "23000.00")
+        self.assertEqual(added.data["lines"][0]["quantity"], "1.00")
+        free = self.checkout_with_line(agent, {"name": "Своя позиция", "quantity": "1", "price": "10.00"})
+        self.assertEqual(free.status_code, 400)
+        self.assertEqual(
+            agent.patch(
+                f"/api/orders/{added.data['id']}/lines/{added.data['lines'][0]['id']}/",
+                {"quantity": "2"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        service = self.checkout_with_line(agent, {"name": "Выезд за КАД", "quantity": "2", "price": "1.00"})
+        self.assertEqual(service.status_code, 201, service.data)
+        self.assertEqual(service.data["lines"][0]["name"], "Выезд за КАД")
+        self.assertEqual(service.data["lines"][0]["price"], "3000.00")
+        self.assertEqual(service.data["lines"][0]["quantity"], "2.00")
+        self.own.stage = Order.Stage.COMPLETED
+        self.own.save(update_fields=["stage"])
+        closed = agent.post(f"/api/orders/{self.own.id}/lines/", {"product_id": product.id}, format="json")
+        self.assertEqual(closed.status_code, 403)
+
+    def test_fabric_coffin_price_follows_size(self):
+        from .models import Product
+
+        product = Product.objects.get(sku="ГШ-01")
+        self.assertEqual(product.name, '"Гладь" шелк')
+        self.assertEqual(product.group.name, "Гробы обитые тканью")
+        self.assertEqual(product.group.section.groups.filter(name="Гробы обитые тканью").count(), 1)
+        self.assertFalse(product.is_hidden)
+        visible = product.group.products.filter(is_hidden=False)
+        self.assertEqual(visible.count(), 4)
+        self.assertEqual(set(visible.values_list("sku", flat=True)), {"ГШ-01", "ГБ-13", "ГА-08/1", "ГБ-15"})
+        blank = visible.get(sku="ГБ-15")
+        self.assertEqual(blank.name, 'Заготовка "Мусульманская" не обитая')
+        self.assertEqual(blank.image, "/catalog/groby-obitye-tkanyu/gb-15.jpg")
+        self.assertEqual(str(blank.default_price), "9200.00")
+        atlas = Product.objects.get(sku="ГА-13")
+        self.assertTrue(atlas.is_hidden)
+        self.assertEqual(atlas.name, '"Чехол" Атлас')
+        self.assertEqual(str(atlas.default_price), "14500.00")
+        self.assertEqual(atlas.options, {})
+        self.assertIn("Бордо", product.options["colors"])
+        self.assertIn("1.90", product.options["lengths"])
+        agent = self.as_user(self.agent)
+        standard = self.checkout_with_line(
+            agent,
+            {"product_id": product.id, "color": "Бордо", "length": "1.90", "size": "Стандарт", "price": "1.00"},
+        )
+        self.assertEqual(standard.status_code, 201, standard.data)
+        self.assertEqual(standard.data["lines"][0]["name"], '"Гладь" шелк (Бордо, 1.90, Стандарт)')
+        self.assertEqual(standard.data["lines"][0]["price"], "8100.00")
+        deck = self.checkout_with_line(
+            agent,
+            {"product_id": product.id, "color": "Белый", "length": "2.10", "size": "Колода"},
+        )
+        self.assertEqual(deck.status_code, 201, deck.data)
+        self.assertEqual(deck.data["lines"][0]["price"], "9200.00")
+        wide = self.checkout_with_line(
+            agent,
+            {"product_id": product.id, "color": "Черный", "length": "1.70", "size": "Спецколода"},
+        )
+        self.assertEqual(wide.status_code, 201, wide.data)
+        self.assertEqual(wide.data["lines"][0]["price"], "11300.00")
+        missing = self.checkout_with_line(agent, {"product_id": product.id})
+        self.assertEqual(missing.status_code, 400)
+        mourning = Product.objects.get(sku="ГА-08/1")
+        self.assertIn("Изумрудный", mourning.options["colors"])
+        self.assertIn("1.90", mourning.options["lengths"])
+        mourning_line = self.checkout_with_line(
+            agent,
+            {"product_id": mourning.id, "color": "Изумрудный", "length": "2.00", "size": "Колода", "price": "1.00"},
+        )
+        self.assertEqual(mourning_line.status_code, 201, mourning_line.data)
+        self.assertEqual(mourning_line.data["lines"][0]["name"], '"Траур" атлас №1 (Изумрудный, 2.00, Колода)')
+        self.assertEqual(mourning_line.data["lines"][0]["price"], "19600.00")
+        wide = self.checkout_with_line(
+            agent,
+            {"product_id": mourning.id, "color": "Белый", "length": "1.80", "size": "Спецколода"},
+        )
+        self.assertEqual(wide.status_code, 201, wide.data)
+        self.assertEqual(wide.data["lines"][0]["price"], "21700.00")
+
+    def test_agent_checkout_saves_order_and_copies_only_customer(self):
+        from decimal import Decimal
+
+        from .models import Deceased, OrderContact, Payment, Place, Product
+
+        product = Product.objects.create(
+            name="ТЕСТ Гроб оформления",
+            sku="ТЕСТ-ОФ",
+            default_price=Decimal("8100.00"),
+            is_test=True,
+        )
+        morgue = Place.objects.create(name="ТЕСТ Морг оформления", is_morgue=True, is_test=True)
+        contact = Contact.objects.create(full_name="ТЕСТ Заказчик повтор", phone="+7 000 111-22-33", is_test=True)
+        OrderContact.objects.create(order=self.own, contact=contact, role=OrderContact.Role.CUSTOMER)
+        self.own.deceased = Deceased.objects.create(full_name="ТЕСТ Усопший чужой", is_test=True)
+        self.own.client_email = "repeat@example.test"
+        self.own.client_address = "ТЕСТ адрес заказчика"
+        self.own.comment = "ТЕСТ комментарий прошлого заказа"
+        self.own.burial_method = Order.Burial.CREMATION
+        self.own.save()
+        agent = self.as_user(self.agent)
+        copy = agent.get(f"/api/orders/{self.own.id}/customer/")
+        self.assertEqual(copy.status_code, 200, copy.data)
+        self.assertEqual(copy.data["customer_name"], "ТЕСТ Заказчик повтор")
+        self.assertEqual(copy.data["customer_phone"], "+7 000 111-22-33")
+        self.assertEqual(copy.data["client_email"], "repeat@example.test")
+        self.assertNotIn("deceased_name", copy.data)
+        self.assertNotIn("burial_method", copy.data)
+        self.assertNotIn("comment", copy.data)
+        self.assertEqual(agent.get(f"/api/orders/{self.foreign.id}/customer/").status_code, 404)
+        self.own.stage = Order.Stage.COMPLETED
+        self.own.save(update_fields=["stage"])
+        self.assertEqual(agent.get(f"/api/orders/{self.own.id}/").status_code, 403)
+        closed_copy = agent.get(f"/api/orders/{self.own.id}/customer/")
+        self.assertEqual(closed_copy.status_code, 200, closed_copy.data)
+        self.assertEqual(closed_copy.data["customer_name"], "ТЕСТ Заказчик повтор")
+        blocked = self.as_user(self.dispatcher).post(
+            "/api/orders/checkout/",
+            {"customer_name": "ТЕСТ"},
+            format="json",
+        )
+        self.assertEqual(blocked.status_code, 403)
+        created = agent.post(
+            "/api/orders/checkout/",
+            {
+                "customer_name": copy.data["customer_name"],
+                "customer_phone": copy.data["customer_phone"],
+                "client_email": copy.data["client_email"],
+                "client_address": copy.data["client_address"],
+                "origin_kind": "own",
+                "deceased_name": "ТЕСТ Новый усопший",
+                "birth_date": "1940-01-02",
+                "death_date": "2026-11-01",
+                "burial_method": "cargo_200",
+                "morgue_id": morgue.id,
+                "belongings_delivery_at": "2026-11-08",
+                "farewell_departure_at": "2026-11-09",
+                "route": "ТЕСТ маршрут",
+                "comment": "ТЕСТ комментарий оформления",
+                "pay_when": "sbp",
+                "related_order_id": self.own.id,
+                "lines": [
+                    {"product_id": product.id, "quantity": "1", "delivery": "hearse", "price": "1.00", "name": "Подмена"},
+                    {"name": "Выезд за КАД", "quantity": "1", "price": "1.00", "delivery": "pickup"},
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["customer_name"], "ТЕСТ Заказчик повтор")
+        self.assertEqual(created.data["deceased"]["full_name"], "ТЕСТ Новый усопший")
+        self.assertEqual(created.data["burial_method"], "cargo_200")
+        self.assertEqual(created.data["burial_label"], "груз 200 - самолет")
+        self.assertEqual(created.data["morgue"]["name"], "ТЕСТ Морг оформления")
+        self.assertEqual(created.data["client_address"], "ТЕСТ адрес заказчика")
+        self.assertEqual(created.data["route"], "ТЕСТ маршрут")
+        self.assertEqual(created.data["pay_when"], "sbp")
+        self.assertEqual(created.data["pay_when_label"], "СБП")
+        self.assertEqual(created.data["origin_label"], "свой заказ")
+        self.assertEqual(created.data["settlement_status"], Order.Settlement.OPEN)
+        self.assertEqual(created.data["stage"], Order.Stage.IN_WORK)
+        self.assertEqual(created.data["related_order"]["id"], self.own.id)
+        self.assertEqual(len(created.data["payments"]), 0)
+        self.assertEqual(Payment.objects.filter(order_id=created.data["id"]).count(), 0)
+        coffin = next(row for row in created.data["lines"] if row["product"])
+        self.assertEqual(coffin["name"], "ТЕСТ Гроб оформления")
+        self.assertEqual(coffin["price"], "8100.00")
+        self.assertEqual(coffin["delivery"], "")
+        self.assertEqual(coffin["delivery_label"], "")
+        service = next(row for row in created.data["lines"] if row["name"] == "Выезд за КАД")
+        self.assertEqual(service["delivery"], "")
+        saved = Order.objects.get(pk=created.data["id"])
+        self.assertTrue(saved.appeal.is_repeat)
+        self.assertEqual(saved.deceased.full_name, "ТЕСТ Новый усопший")
+        self.assertNotEqual(saved.comment, "ТЕСТ комментарий прошлого заказа")
+        foreign = agent.post(
+            "/api/orders/checkout/",
+            {"customer_name": "ТЕСТ", "related_order_id": self.foreign.id, "lines": []},
+            format="json",
+        )
+        self.assertEqual(foreign.status_code, 400)
+        unknown = agent.post(
+            "/api/orders/checkout/",
+            {"customer_name": "ТЕСТ", "burial_method": "нет такого"},
+            format="json",
+        )
+        self.assertEqual(unknown.status_code, 400)
+        old_pay = agent.post(
+            "/api/orders/checkout/",
+            {"customer_name": "ТЕСТ", "pay_when": "on_receipt", "origin_kind": "walk_in"},
+            format="json",
+        )
+        self.assertEqual(old_pay.status_code, 400)
+
+    def test_import_morgues_keeps_only_name_and_address(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from .models import Place
+        from .morgue_import import morgue_rows
+
+        rows = morgue_rows()
+        self.assertEqual(len(rows), 38)
+        self.assertTrue(all(set(row) == {"name", "address"} for row in rows))
+        Place.objects.filter(is_morgue=True, is_test=False).delete()
+        first = StringIO()
+        call_command("import_morgues", stdout=first)
+        text = first.getvalue()
+        self.assertIn("добавлено: 38", text)
+        self.assertIn("взяты только название и адрес", text)
+        same_name = Place.objects.filter(name="Городское патологоанатомическое бюро", is_morgue=True)
+        self.assertEqual(set(same_name.values_list("address", flat=True)), {"Красина, 10в", "Костюшко, 2м"})
+        listed = self.as_user(self.agent).get("/api/orders/checkout/")
+        self.assertEqual(listed.status_code, 200, listed.data)
+        match = next(row for row in listed.data["morgues"] if row["name"] == "Морг НИИ им. Джанелидзе")
+        self.assertEqual(match["address"], "Будапештская, 3")
+        self.assertEqual(set(match), {"id", "name", "address"})
+        second = StringIO()
+        call_command("import_morgues", stdout=second)
+        self.assertIn("добавлено: 0", second.getvalue())
+        self.assertIn("пропущено: 38", second.getvalue())
+
+    def test_import_catalog_folder_matches_sku(self):
+        import json
+        from io import StringIO
+        from pathlib import Path
+        import tempfile
+
+        from django.conf import settings
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        from .models import Product
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "images").mkdir()
+            (root / "images" / "one.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+            payload = {
+                "subsection": "Гробы лакированные стандартные",
+                "products": [
+                    {
+                        "sku": "ТЕСТ-ФКР",
+                        "name": "ТЕСТ Гроб Кремона",
+                        "price": "23000.00",
+                        "currency": "RUB",
+                        "image": "images/one.jpg",
+                        "category": {"slug": "test-groby", "name": "Гробы лакированные стандартные"},
+                    }
+                ],
+            }
+            (root / "products.json").write_text(json.dumps(payload), encoding="utf-8")
+            first = StringIO()
+            call_command("import_catalog_folder", str(root), stdout=first)
+            self.assertIn("добавлено: 1", first.getvalue())
+            self.assertIn("не заполнено: единица", first.getvalue())
+            product = Product.objects.get(sku="ТЕСТ-ФКР")
+            self.assertEqual(product.name, "ТЕСТ Гроб Кремона")
+            self.assertEqual(str(product.default_price), "23000.00")
+            self.assertEqual(product.group.name, "Гробы лакированные стандартные")
+            self.assertEqual(product.section.name, "Гробы")
+            self.assertEqual(product.unit, "")
+            self.assertTrue(product.image.endswith("/one.jpg"))
+            self.assertTrue((settings.BASE_DIR.parent / "frontend" / "public" / product.image.lstrip("/")).is_file())
+            payload["products"][0]["name"] = "ТЕСТ Гроб Кремона светлый"
+            (root / "products.json").write_text(json.dumps(payload), encoding="utf-8")
+            second = StringIO()
+            call_command("import_catalog_folder", str(root), stdout=second)
+            self.assertIn("добавлено: 0", second.getvalue())
+            self.assertIn("обновлено: 1", second.getvalue())
+            self.assertEqual(Product.objects.filter(sku="ТЕСТ-ФКР").count(), 1)
+            product.refresh_from_db()
+            self.assertEqual(product.name, "ТЕСТ Гроб Кремона светлый")
+            third = StringIO()
+            call_command("import_catalog_folder", str(root), stdout=third)
+            self.assertIn("пропущено: 1", third.getvalue())
+            self.assertIn("уже совпадает", third.getvalue())
+            self.assertEqual(Product.objects.filter(sku="ТЕСТ-ФКР").count(), 1)
+            copied = settings.BASE_DIR.parent / "frontend" / "public" / "catalog" / "test-groby" / "one.jpg"
+            copied.unlink(missing_ok=True)
+            copied.parent.rmdir()
+        with self.assertRaises(CommandError):
+            call_command("import_catalog_folder", "/tmp/ritual-catalog-missing-path")
+
+    def test_feedback_form_opens_message_thread_and_callback(self):
+        anon = APIClient()
+        missing = anon.post("/api/feedback/", {}, format="json")
+        self.assertEqual(missing.status_code, 400)
+        asked = anon.post(
+            "/api/feedback/",
+            {
+                "person_name": "ТЕСТ С формы",
+                "phone": "+7 000 777-00-01",
+                "body": "ТЕСТ. Нужен звонок",
+                "reply_by": "call",
+            },
+            format="json",
+        )
+        self.assertEqual(asked.status_code, 201, asked.data)
+        self.assertTrue(asked.data["number"].startswith("ОБР"))
+        token = asked.data["token"]
+        appeal = Appeal.objects.get(number=asked.data["number"])
+        self.assertEqual(appeal.channel, Appeal.Channel.CALL)
+        self.assertTrue(appeal.tasks.filter(kind=StaffTask.Kind.CALLBACK).exists())
+        dispatcher = self.as_user(self.dispatcher)
+        calls = dispatcher.get("/api/calls/")
+        self.assertTrue(any(item["id"] == appeal.id for item in calls.data["callback_requests"]))
+        messages = dispatcher.get("/api/messages/")
+        self.assertEqual(messages.status_code, 200, messages.data)
+        self.assertEqual(messages.data["threads"][0]["appeal_id"], appeal.id)
+        self.assertTrue(messages.data["threads"][0]["waiting"])
+        reply = dispatcher.post(
+            f"/api/appeals/{appeal.id}/messages/",
+            {"text": "ТЕСТ. Перезвоним"},
+            format="json",
+        )
+        self.assertEqual(reply.status_code, 201, reply.data)
+        seen = anon.get(f"/api/feedback/{token}/")
+        self.assertEqual(seen.status_code, 200, seen.data)
+        self.assertEqual(seen.data["messages"][-1]["body"], "ТЕСТ. Перезвоним")
+        self.assertNotIn("phone", seen.data)
+        again = anon.post(f"/api/feedback/{token}/", {"text": "ТЕСТ. Жду звонка"}, format="json")
+        self.assertEqual(again.status_code, 201, again.data)
+        self.assertEqual(self.as_user(self.agent).get("/api/messages/").status_code, 403)
+        self.assertEqual(anon.get("/api/feedback/нет-такого/").status_code, 404)
+        written = anon.post(
+            "/api/feedback/",
+            {
+                "person_name": "ТЕСТ Письмо",
+                "phone": "+7 000 777-00-02",
+                "body": "ТЕСТ. Напишите сюда",
+                "reply_by": "message",
+            },
+            format="json",
+        )
+        self.assertEqual(written.status_code, 201, written.data)
+        letter = Appeal.objects.get(number=written.data["number"])
+        self.assertEqual(letter.channel, Appeal.Channel.SITE)
+        self.assertFalse(letter.tasks.filter(kind=StaffTask.Kind.CALLBACK).exists())
+        self.assertTrue(letter.tasks.filter(kind=StaffTask.Kind.PROCESS).exists())
+
+    def test_site_chat_telegram_and_max_share_the_inbox(self):
+        from unittest.mock import patch
+
+        from django.test import override_settings
+
+        anon = APIClient()
+        opened = anon.post(
+            "/api/feedback/",
+            {
+                "person_name": "ТЕСТ Чат",
+                "phone": "+7 000 777-10-01",
+                "body": "ТЕСТ. Вопрос в чате сайта",
+                "reply_by": "message",
+                "place": "chat",
+            },
+            format="json",
+        )
+        self.assertEqual(opened.status_code, 201, opened.data)
+        chat = Appeal.objects.get(number=opened.data["number"])
+        self.assertEqual(chat.messenger, "site")
+        self.assertFalse(chat.tasks.filter(kind=StaffTask.Kind.CALLBACK).exists())
+        dispatcher = self.as_user(self.dispatcher)
+        with override_settings(TELEGRAM_WEBHOOK_SECRET="sek", MAX_WEBHOOK_SECRET="maxsek", TELEGRAM_BOT_TOKEN="", MAX_BOT_TOKEN=""):
+            denied = anon.post(
+                "/api/channels/telegram/",
+                {"message": {"message_id": 1, "text": "чужой", "chat": {"id": 7}, "from": {"id": 7, "first_name": "Чужой"}}},
+                format="json",
+                HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="wrong",
+            )
+            self.assertEqual(denied.status_code, 403)
+            first = anon.post(
+                "/api/channels/telegram/",
+                {
+                    "update_id": 1,
+                    "message": {
+                        "message_id": 11,
+                        "text": "ТЕСТ. Здравствуйте из Telegram",
+                        "chat": {"id": 4242, "type": "private"},
+                        "from": {"id": 4242, "first_name": "Иван", "last_name": "ТЕСТ"},
+                    },
+                },
+                format="json",
+                HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="sek",
+            )
+            self.assertEqual(first.status_code, 200, first.data)
+            again = anon.post(
+                "/api/channels/telegram/",
+                {
+                    "update_id": 1,
+                    "message": {
+                        "message_id": 11,
+                        "text": "ТЕСТ. Здравствуйте из Telegram",
+                        "chat": {"id": 4242, "type": "private"},
+                        "from": {"id": 4242, "first_name": "Иван"},
+                    },
+                },
+                format="json",
+                HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="sek",
+            )
+            self.assertEqual(again.status_code, 200)
+            telegram = Appeal.objects.get(messenger="telegram", external_chat_id="4242")
+            self.assertEqual(telegram.client_messages.count(), 1)
+            anon.post(
+                "/api/channels/telegram/",
+                {
+                    "message": {
+                        "message_id": 12,
+                        "text": "ТЕСТ. Второе",
+                        "chat": {"id": 4242, "type": "private"},
+                        "from": {"id": 4242, "first_name": "Иван"},
+                    },
+                },
+                format="json",
+                HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="sek",
+            )
+            self.assertEqual(telegram.client_messages.count(), 2)
+            max_denied = anon.post(
+                "/api/channels/max/",
+                {"update_type": "message_created"},
+                format="json",
+                HTTP_X_MAX_BOT_API_SECRET="wrong",
+            )
+            self.assertEqual(max_denied.status_code, 403)
+            max_in = anon.post(
+                "/api/channels/max/",
+                {
+                    "update_type": "message_created",
+                    "message": {
+                        "sender": {"user_id": 90, "first_name": "Ольга", "is_bot": False},
+                        "recipient": {"chat_id": 5, "chat_type": "dialog", "user_id": 90},
+                        "body": {"mid": "m-1", "text": "ТЕСТ. Пишу из MAX"},
+                    },
+                },
+                format="json",
+                HTTP_X_MAX_BOT_API_SECRET="maxsek",
+            )
+            self.assertEqual(max_in.status_code, 200, max_in.data)
+        inbox = dispatcher.get("/api/messages/")
+        labels = {row["messenger"] for row in inbox.data["threads"]}
+        self.assertIn("site", labels)
+        self.assertIn("telegram", labels)
+        self.assertIn("max", labels)
+        self.assertFalse(inbox.data["channels"][1]["connected"])
+        only_max = dispatcher.get("/api/messages/?messenger=max")
+        self.assertEqual({row["messenger"] for row in only_max.data["threads"]}, {"max"})
+        reply = dispatcher.post(f"/api/appeals/{telegram.id}/messages/", {"text": "ТЕСТ. Ответ в Telegram"}, format="json")
+        self.assertEqual(reply.status_code, 201, reply.data)
+        outgoing = reply.data["messages"][-1]
+        self.assertFalse(outgoing["delivered"])
+        self.assertIn("не подключён", outgoing["delivery_note"])
+        with override_settings(TELEGRAM_BOT_TOKEN="token-test"), patch("crm.services._post_json", return_value=(200, "ok")):
+            sent = dispatcher.post(f"/api/appeals/{telegram.id}/messages/", {"text": "ТЕСТ. Ушло"}, format="json")
+        self.assertEqual(sent.status_code, 201, sent.data)
+        self.assertTrue(sent.data["messages"][-1]["delivered"])
+        self.assertEqual(sent.data["messages"][-1]["delivery_note"], "")
+
+    def test_agent_and_director_create_appeal_and_payment_marks_stay_visible(self):
+        agent = self.as_user(self.agent)
+        created = agent.post(
+            "/api/appeals/",
+            {
+                "person_name": "ТЕСТ Заказчик агента",
+                "phone": "+7 000 901-00-01",
+                "summary": "ТЕСТ. Агент создал заявку",
+                "declared_kind": "recommendation",
+                "recommender_name": "ТЕСТ Рекомендатель",
+                "is_test": True,
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["agent"]["id"], self.agent.id)
+        self.assertEqual(created.data["recommender"]["name"], "ТЕСТ Рекомендатель")
+        self.assertEqual(created.data["source"]["name"], "Рекомендация")
+        removed = agent.delete(f"/api/appeals/{created.data['id']}/")
+        self.assertEqual(removed.status_code, 405)
+        self.assertTrue(Appeal.objects.filter(pk=created.data["id"]).exists())
+        repeat = agent.post(
+            "/api/appeals/",
+            {
+                "person_name": "ТЕСТ Повтор",
+                "phone": "+7 000 901-00-02",
+                "summary": "ТЕСТ. Повторная заявка",
+                "declared_kind": "repeat",
+                "is_test": True,
+            },
+            format="json",
+        )
+        self.assertEqual(repeat.status_code, 201, repeat.data)
+        self.assertTrue(repeat.data["is_repeat"])
+        order_removed = agent.delete(f"/api/orders/{self.own.id}/")
+        self.assertEqual(order_removed.status_code, 403)
+        director = self.as_user(self.director)
+        own = director.post(
+            "/api/appeals/",
+            {
+                "person_name": "ТЕСТ От директора",
+                "phone": "+7 000 901-00-03",
+                "summary": "ТЕСТ. Директор создал",
+                "is_test": True,
+            },
+            format="json",
+        )
+        self.assertEqual(own.status_code, 201, own.data)
+        edited = director.patch(
+            f"/api/appeals/{own.data['id']}/",
+            {"summary": "ТЕСТ. Директор поправил"},
+            format="json",
+        )
+        self.assertEqual(edited.status_code, 200, edited.data)
+        self.assertEqual(edited.data["summary"], "ТЕСТ. Директор поправил")
+        dispatcher = self.as_user(self.dispatcher)
+        recorded = dispatcher.post(
+            "/api/calls/",
+            {
+                "direction": "incoming",
+                "phone": "+7 000 901-00-01",
+                "person_name": "ТЕСТ Заказчик агента",
+                "appeal_id": created.data["id"],
+                "note": "ТЕСТ. Разговор принят",
+                "is_test": True,
+                "recording": SimpleUploadedFile("talk.txt", b"test-recording"),
+            },
+            format="multipart",
+        )
+        self.assertEqual(recorded.status_code, 201, recorded.data)
+        self.assertEqual(recorded.data["appeal"]["id"], created.data["id"])
+        self.assertEqual(Appeal.objects.filter(phone__contains="901-00-01").count(), 1)
+        self.assertEqual(agent.get(recorded.data["download_url"]).status_code, 403)
+        self.assertEqual(director.get(recorded.data["download_url"]).status_code, 200)
+        checkout = agent.post(
+            "/api/orders/checkout/",
+            {
+                "customer_name": "ТЕСТ Заказчик оплаты",
+                "pay_when": "card",
+                "pay_coverage": "partial",
+                "lines": [],
+            },
+            format="json",
+        )
+        self.assertEqual(checkout.status_code, 201, checkout.data)
+        self.assertEqual(checkout.data["pay_coverage"], "partial")
+        self.assertEqual(checkout.data["pay_coverage_label"], "Частичная")
+        self.assertEqual(checkout.data["payment_made_label"], "Оплата не произведена")
+        order_id = checkout.data["id"]
+        Order.objects.filter(pk=order_id).update(settlement_status=Order.Settlement.SETTLED)
+        for client, sees_payment in (
+            (agent, True),
+            (dispatcher, False),
+            (director, True),
+            (self.as_user(self.admin), True),
+        ):
+            card = client.get(f"/api/orders/{order_id}/")
+            self.assertEqual(card.status_code, 200, card.data)
+            self.assertEqual(card.data["pay_coverage"], "partial")
+            self.assertEqual(card.data["pay_coverage_label"], "Частичная")
+            if sees_payment:
+                self.assertEqual(card.data["payment_made_label"], "Оплата произведена")
+                self.assertEqual(card.data["settlement_status"], Order.Settlement.SETTLED)
+            else:
+                self.assertIsNone(card.data["payment_made_label"])
+                self.assertIsNone(card.data["settlement_status"])
+
+    def test_morgue_on_appeal_and_order_and_desk_dispatcher(self):
+        from .models import Place
+
+        morgue = Place.objects.create(name="ТЕСТ Морг заявки", address="ТЕСТ набережная 2", is_morgue=True, is_test=True)
+        director = self.as_user(self.director)
+        created = director.post(
+            "/api/appeals/",
+            {
+                "person_name": "ТЕСТ Заказчик морга",
+                "phone": "+7 000 901-00-40",
+                "summary": "ТЕСТ. Заявка с моргом",
+                "morgue_id": morgue.id,
+                "dispatcher_id": self.dispatcher.id,
+                "is_test": True,
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["morgue"]["id"], morgue.id)
+        refused = director.post(
+            "/api/appeals/",
+            {
+                "person_name": "ТЕСТ Чужой диспетчер",
+                "phone": "+7 000 901-00-41",
+                "summary": "ТЕСТ. Агента нельзя поставить диспетчером",
+                "dispatcher_id": self.agent.id,
+                "is_test": True,
+            },
+            format="json",
+        )
+        self.assertEqual(refused.status_code, 403, refused.data)
+        dispatcher = self.as_user(self.dispatcher)
+        logistician = self.as_user(self.admin)
+        opened = dispatcher.post(
+            f"/api/appeals/{created.data['id']}/create-order/",
+            {},
+            format="json",
+        )
+        self.assertEqual(opened.status_code, 201, opened.data)
+        self.assertEqual(opened.data["morgue"]["id"], morgue.id)
+        filled = director.patch(
+            f"/api/orders/{opened.data['id']}/",
+            {
+                "client_email": "test@example.com",
+                "client_address": "ТЕСТ адрес",
+                "route": "ТЕСТ морг — кладбище",
+                "burial_method": "cremation",
+                "origin_kind": "walk_in",
+                "pay_when": "sbp",
+                "pay_coverage": "full",
+            },
+            format="json",
+        )
+        self.assertEqual(filled.status_code, 200, filled.data)
+        self.assertEqual(filled.data["origin_kind"], "walk_in")
+        self.assertEqual(filled.data["burial_method"], "cremation")
+        self.assertEqual(filled.data["pay_when"], "sbp")
+        self.assertEqual(filled.data["pay_coverage"], "full")
+        agent = self.as_user(self.agent)
+        other = Place.objects.create(name="ТЕСТ Морг агента", is_morgue=True, is_test=True)
+        changed = agent.patch(
+            f"/api/orders/{self.own.id}/",
+            {"morgue_id": other.id},
+            format="json",
+        )
+        self.assertEqual(changed.status_code, 200, changed.data)
+        self.assertEqual(changed.data["morgue"]["id"], other.id)
+        again = agent.patch(
+            f"/api/orders/{self.own.id}/",
+            {"morgue_id": morgue.id},
+            format="json",
+        )
+        self.assertEqual(again.status_code, 200, again.data)
+        self.assertEqual(again.data["morgue"]["id"], morgue.id)
+        desk_move = dispatcher.patch(
+            f"/api/orders/{opened.data['id']}/",
+            {"morgue_id": other.id},
+            format="json",
+        )
+        self.assertEqual(desk_move.status_code, 200, desk_move.data)
+        self.assertEqual(desk_move.data["morgue"]["id"], other.id)
+        Order.objects.filter(pk=opened.data["id"]).update(stage=Order.Stage.IN_WORK)
+        moved = logistician.patch(
+            f"/api/orders/{opened.data['id']}/",
+            {"morgue_id": other.id},
+            format="json",
+        )
+        self.assertEqual(moved.status_code, 200, moved.data)
+        self.assertEqual(moved.data["morgue"]["id"], other.id)

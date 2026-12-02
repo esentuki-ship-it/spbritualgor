@@ -1,0 +1,203 @@
+[
+  {
+    "sku": "Виэ-б/н",
+    "name": "Венок \"Элит\" б/н",
+    "price": "8500.00",
+    "image": "",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-19",
+    "name": "Венок \"Элит\" №19",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-19.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Вив-03",
+    "name": "Венок \"Ваза\" № 3",
+    "price": "8500.00",
+    "image": "/catalog/venki/viv-03.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Вив-01",
+    "name": "Венок \"Ваза\" № 1",
+    "price": "8500.00",
+    "image": "/catalog/venki/viv-01.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-27",
+    "name": "Венок \"Элит\" №27",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-27.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-25",
+    "name": "Венок \"Элит\" №25",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-25.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-23",
+    "name": "Венок \"Элит\" №23",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-23.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "8500.00"
+        },
+        {
+          "name": "120",
+          "price": "9500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Виэ-22",
+    "name": "Венок \"Элит\" №22",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-22.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-21",
+    "name": "Венок \"Элит\" №21",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-21.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-20",
+    "name": "Венок \"Элит\" №20",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-20.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-18",
+    "name": "Венок \"Элит\" №18",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-18.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-17",
+    "name": "Венок \"Элит\" №17",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-17.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-15",
+    "name": "Венок \"Элит\" №15",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-15.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-14",
+    "name": "Венок \"Элит\" №14",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-14.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-12",
+    "name": "Венок \"Элит\" №12",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-12.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "8500.00"
+        },
+        {
+          "name": "120",
+          "price": "9500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Виэ-11",
+    "name": "Венок \"Элит\" №11",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-11.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-10",
+    "name": "Венок \"Элит\" №10",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-10.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-08",
+    "name": "Венок \"Элит\" № 8",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-08.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-07",
+    "name": "Венок \"Элит\" № 7",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-07.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-06",
+    "name": "Венок \"Элит\" № 6",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-06.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-04",
+    "name": "Венок \"Элит\" № 4",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-04.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-03",
+    "name": "Венок \"Элит\" № 3",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-03.jpg",
+    "options": {}
+  },
+  {
+    "sku": "Виэ-02",
+    "name": "Венок \"Элит\" № 2",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-02.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "8500.00"
+        },
+        {
+          "name": "140",
+          "price": "10500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Виэ-01",
+    "name": "Венок \"Элит\" № 1",
+    "price": "8500.00",
+    "image": "/catalog/venki/vie-01.jpg",
+    "options": {}
+  }
+]

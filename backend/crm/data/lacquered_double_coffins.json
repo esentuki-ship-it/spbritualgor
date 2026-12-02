@@ -1,0 +1,15 @@
+[
+  {
+    "sku": "ФС-СК-4",
+    "name": "Гроб \"Стандарт\" 4 гранный спецколода",
+    "price": "45000.00",
+    "image": "/catalog/groby-lakirovannye-spetskolody/fs-sk-4.jpg",
+    "options": {
+      "lengths": [
+        "1.9",
+        "2.0",
+        "2.1"
+      ]
+    }
+  }
+]

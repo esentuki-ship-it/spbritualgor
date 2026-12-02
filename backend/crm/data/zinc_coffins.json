@@ -1,0 +1,61 @@
+[
+  {
+    "sku": "ЯЦД",
+    "name": "Ящик цинковый под гроб детский",
+    "price": "12000.00",
+    "image": "/catalog/groby-tsinkovye/yatsd.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ЯЦТ",
+    "name": "Ящик цинковый под тело",
+    "price": "24500.00",
+    "image": "/catalog/groby-tsinkovye/yatst.jpg",
+    "options": {
+      "lengths": [
+        "1.8",
+        "1.9",
+        "2.0"
+      ]
+    }
+  },
+  {
+    "sku": "ЯЦС/У",
+    "name": "Ящик цинковый под гроб стандарт уменьшенный",
+    "price": "27500.00",
+    "image": "/catalog/groby-tsinkovye/yatss-u.jpg",
+    "options": {
+      "lengths": [
+        "1.8",
+        "1.9",
+        "2.0"
+      ]
+    }
+  },
+  {
+    "sku": "ЯЦС",
+    "name": "Ящик цинковый под гроб стандарт",
+    "price": "27500.00",
+    "image": "/catalog/groby-tsinkovye/yatss.jpg",
+    "options": {
+      "lengths": [
+        "1.8",
+        "1.9",
+        "2.0"
+      ]
+    }
+  },
+  {
+    "sku": "ЯЦК (ЯЦ-004)",
+    "name": "Ящик цинковый под гроб колода",
+    "price": "29500.00",
+    "image": "/catalog/groby-tsinkovye/yatsk-yats-004.jpg",
+    "options": {
+      "lengths": [
+        "1.8",
+        "1.9",
+        "2.0"
+      ]
+    }
+  }
+]

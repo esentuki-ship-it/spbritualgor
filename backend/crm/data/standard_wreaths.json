@@ -1,0 +1,272 @@
+[
+  {
+    "sku": "Вис-06",
+    "name": "Венок \"Стандарт\" № 6",
+    "price": "3500.00",
+    "image": "/catalog/venki/vis-06.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "3500.00"
+        },
+        {
+          "name": "90",
+          "price": "2500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Вис-09",
+    "name": "Венок \"Стандарт\" № 9",
+    "price": "3500.00",
+    "image": "/catalog/venki/vis-09.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "3500.00"
+        },
+        {
+          "name": "90",
+          "price": "2500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Вис-13",
+    "name": "Венок \"Стандарт\" №13",
+    "price": "3500.00",
+    "image": "/catalog/venki/vis-13.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "3500.00"
+        },
+        {
+          "name": "90",
+          "price": "2500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Вис-05",
+    "name": "Венок \"Стандарт\" № 5",
+    "price": "3500.00",
+    "image": "/catalog/venki/vis-05.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "3500.00"
+        },
+        {
+          "name": "90",
+          "price": "2500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Вис-01",
+    "name": "Венок \"Стандарт\" № 1",
+    "price": "3500.00",
+    "image": "/catalog/venki/vis-01.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "3500.00"
+        },
+        {
+          "name": "90",
+          "price": "2500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Вис-15",
+    "name": "Венок \"Стандарт\" №15",
+    "price": "3500.00",
+    "image": "/catalog/venki/vis-15.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "3500.00"
+        },
+        {
+          "name": "90",
+          "price": "2500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Вис-08",
+    "name": "Венок \"Стандарт\" № 8",
+    "price": "3500.00",
+    "image": "/catalog/venki/vis-08.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "3500.00"
+        },
+        {
+          "name": "90",
+          "price": "2500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Вис-14",
+    "name": "Венок \"Стандарт\" №14",
+    "price": "3500.00",
+    "image": "/catalog/venki/vis-14.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "3500.00"
+        },
+        {
+          "name": "90",
+          "price": "2500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Вис-12",
+    "name": "Венок \"Стандарт\" №12",
+    "price": "3500.00",
+    "image": "/catalog/venki/vis-12.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "3500.00"
+        },
+        {
+          "name": "90",
+          "price": "2500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Вис-11",
+    "name": "Венок \"Стандарт\" №11",
+    "price": "3500.00",
+    "image": "/catalog/venki/vis-11.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "3500.00"
+        },
+        {
+          "name": "90",
+          "price": "2500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Вис-10",
+    "name": "Венок \"Стандарт\" №10",
+    "price": "3500.00",
+    "image": "/catalog/venki/vis-10.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "3500.00"
+        },
+        {
+          "name": "90",
+          "price": "2500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Вис-07",
+    "name": "Венок \"Стандарт\" № 7",
+    "price": "3500.00",
+    "image": "/catalog/venki/vis-07.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "3500.00"
+        },
+        {
+          "name": "90",
+          "price": "2500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Вис-04",
+    "name": "Венок \"Стандарт\" № 4",
+    "price": "3500.00",
+    "image": "/catalog/venki/vis-04.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "3500.00"
+        },
+        {
+          "name": "90",
+          "price": "2500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Вис-03",
+    "name": "Венок \"Стандарт\" № 3",
+    "price": "3500.00",
+    "image": "/catalog/venki/vis-03.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "3500.00"
+        },
+        {
+          "name": "90",
+          "price": "2500.00"
+        }
+      ]
+    }
+  },
+  {
+    "sku": "Вис-02",
+    "name": "Венок \"Стандарт\" № 2",
+    "price": "3500.00",
+    "image": "/catalog/venki/vis-02.jpg",
+    "options": {
+      "heights": [
+        {
+          "name": "110",
+          "price": "3500.00"
+        },
+        {
+          "name": "90",
+          "price": "2500.00"
+        }
+      ]
+    }
+  }
+]

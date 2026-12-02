@@ -1,0 +1,74 @@
+[
+  {
+    "sku": "ФТРК-6",
+    "name": "Гроб \"ТРУНА\" 6 гранный колода",
+    "price": "29000.00",
+    "image": "/catalog/groby-lakirovannye-kolody/ftrk-6.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФСК-4",
+    "name": "Гроб \"Стандарт\" 4 гранный колода",
+    "price": "39000.00",
+    "image": "/catalog/groby-lakirovannye-kolody/fsk-4.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФПУК-4",
+    "name": "Гроб \"Питер\" 4 гранный с узором колода",
+    "price": "41000.00",
+    "image": "/catalog/groby-lakirovannye-kolody/fpuk-4.jpg",
+    "options": {
+      "lengths": [
+        "2.0",
+        "2.1"
+      ]
+    }
+  },
+  {
+    "sku": "ФКЛК-6 С/Т",
+    "name": "Гроб \"Классика\" 6 гранный Колода",
+    "price": "47000.00",
+    "image": "/catalog/groby-lakirovannye-kolody/fklk-6-s-t.jpg",
+    "options": {
+      "colors": [
+        "Светлая",
+        "Темная"
+      ],
+      "lengths": [
+        "1.8",
+        "1.9",
+        "2.0",
+        "2.1"
+      ]
+    }
+  },
+  {
+    "sku": "ФСИК-6В",
+    "name": "Гроб \"Сириус\" 6 гранный колода вишня",
+    "price": "59500.00",
+    "image": "/catalog/groby-lakirovannye-kolody/fsik-6v.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФВРК-6",
+    "name": "Гроб \"Версаче\" 6 гранный Колода",
+    "price": "75000.00",
+    "image": "/catalog/groby-lakirovannye-kolody/fvrk-6.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФБК-6 ТМ/СМ/ТГ/СГ",
+    "name": "Гроб \"Бергамо\" 6 гранный колода",
+    "price": "75000.00",
+    "image": "/catalog/groby-lakirovannye-kolody/fbk-6-tm-sm-tg-sg.jpg",
+    "options": {
+      "colors": [
+        "Светлый глянцевый",
+        "Светлый матовый",
+        "Темный матовый",
+        "Темный глянцевый"
+      ]
+    }
+  }
+]

@@ -1,0 +1,158 @@
+[
+  {
+    "sku": "",
+    "name": "Дополнительная ретушь фото",
+    "price": "1800.00",
+    "image": "/catalog/tablichki/retush.webp"
+  },
+  {
+    "sku": "Т",
+    "name": "Табличка на крест",
+    "price": "2000.00",
+    "image": "/catalog/tablichki/t.webp"
+  },
+  {
+    "sku": "ТНН",
+    "name": "Табличка на металлической ножке",
+    "price": "2500.00",
+    "image": "/catalog/tablichki/tnn.webp"
+  },
+  {
+    "sku": "ТМК-02",
+    "name": "Табличка металлокерамическая с фото 13*18 см",
+    "price": "4700.00",
+    "image": "/catalog/tablichki/tmk-02.webp"
+  },
+  {
+    "sku": "ТМК-01",
+    "name": "Табличка металлокерамическая с фото 9*12 см",
+    "price": "4700.00",
+    "image": "/catalog/tablichki/tmk-01.webp"
+  },
+  {
+    "sku": "ФПР-А4",
+    "name": "Фото памятное с фоторамкой \"Эксклюзив\" А4",
+    "price": "5500.00",
+    "image": "/catalog/tablichki/fpr-a4.webp"
+  },
+  {
+    "sku": "K4",
+    "name": "Комплект №4, формат а4 (21*30 см)",
+    "price": "6800.00",
+    "image": "/catalog/tablichki/k4.webp"
+  },
+  {
+    "sku": "K1-2ч",
+    "name": "Комплект №1 черный (А4, 30*21 см)",
+    "price": "8200.00",
+    "image": "/catalog/tablichki/k1-2ch.webp"
+  },
+  {
+    "sku": "K1-1с",
+    "name": "Комплект №1 серый (А4, 30*21 см)",
+    "price": "8200.00",
+    "image": "/catalog/tablichki/k1-1s.webp"
+  },
+  {
+    "sku": "K3-3 воинский",
+    "name": "Комплект №3 воинский (А4, 21*30 см)",
+    "price": "9000.00",
+    "image": "/catalog/tablichki/k3-3-voinskiy.jpg"
+  },
+  {
+    "sku": "K3-3",
+    "name": "Комплект №3 крупный план, формат А4 (21*30 см)",
+    "price": "9000.00",
+    "image": "/catalog/tablichki/k3-3.webp"
+  },
+  {
+    "sku": "K3-2ч",
+    "name": "Комплект №3 черный, формат А4 (21*30 см)",
+    "price": "9000.00",
+    "image": "/catalog/tablichki/k3-2ch.webp"
+  },
+  {
+    "sku": "K3-1с",
+    "name": "Комплект №3 серый, формат А4 (21*30 см)",
+    "price": "9000.00",
+    "image": "/catalog/tablichki/k3-1s.webp"
+  },
+  {
+    "sku": "K2-2ч",
+    "name": "Комплект №2 черный, формат А4 (30*21 см)",
+    "price": "9000.00",
+    "image": "/catalog/tablichki/k2-2ch.webp"
+  },
+  {
+    "sku": "K2-1с",
+    "name": "Комплект №2 серый, формат А4 (30*21 см)",
+    "price": "9000.00",
+    "image": "/catalog/tablichki/k2-1s.webp"
+  },
+  {
+    "sku": "K5-2ч",
+    "name": "Комплект №5 черный на ножке (А4, 30*21 см)",
+    "price": "10600.00",
+    "image": "/catalog/tablichki/k5-2ch.webp"
+  },
+  {
+    "sku": "K5-1с",
+    "name": "Комплект №5 серый на ножке (А4, 30*21 см)",
+    "price": "10600.00",
+    "image": "/catalog/tablichki/k5-1s.jpg"
+  },
+  {
+    "sku": "K5-3з",
+    "name": "Комплект №5 мусульманский на ножке (А4, 30*21 см)",
+    "price": "11500.00",
+    "image": "/catalog/tablichki/k5-3z.jpg"
+  },
+  {
+    "sku": "K8",
+    "name": "Комплект №8 серый/черный на ножках (А4, 21*30 см)",
+    "price": "12500.00",
+    "image": "/catalog/tablichki/k8.png"
+  },
+  {
+    "sku": "",
+    "name": "Табличка на крест литая",
+    "price": "14000.00",
+    "image": "/catalog/tablichki/litaya.webp"
+  },
+  {
+    "sku": "K6-A3-2з",
+    "name": "Комплект №6, формат А3 мусульманский (30*42 см)",
+    "price": "14500.00",
+    "image": "/catalog/tablichki/k6-a3-2z.webp"
+  },
+  {
+    "sku": "K6-A3-1",
+    "name": "Комплект №6, формат А3 (30*42 см)",
+    "price": "14500.00",
+    "image": "/catalog/tablichki/k6-a3-1.webp"
+  },
+  {
+    "sku": "K7-A2-3",
+    "name": "Комплект №7, формат (40*60 см) портрет",
+    "price": "20000.00",
+    "image": "/catalog/tablichki/k7-a2-3.jpg"
+  },
+  {
+    "sku": "K7-A2-2з",
+    "name": "Комплект №7, формат А2 мусульманский (42*60 см) на ножках",
+    "price": "25000.00",
+    "image": "/catalog/tablichki/k7-a2-2z.jpg"
+  },
+  {
+    "sku": "K7-A2-1",
+    "name": "Комплект №7, формат А2 (42*60 см) на ножках",
+    "price": "25000.00",
+    "image": "/catalog/tablichki/k7-a2-1.webp"
+  },
+  {
+    "sku": "K10-A1",
+    "name": "Комплект №10, формат А1 (60*90 см)",
+    "price": "26500.00",
+    "image": "/catalog/tablichki/k10-a1.webp"
+  }
+]

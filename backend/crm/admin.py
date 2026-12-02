@@ -1,0 +1,55 @@
+from django.contrib import admin
+
+from .models import (
+    Appeal,
+    AppealSource,
+    Assignment,
+    Call,
+    ClientMessage,
+    Company,
+    AutomationSetting,
+    Contact,
+    Contractor,
+    Crew,
+    Deal,
+    Deceased,
+    Document,
+    Funnel,
+    HistoryEntry,
+    Order,
+    OrderLine,
+    Payment,
+    Place,
+    Product,
+    ServiceDirection,
+    StaffRole,
+    StaffProfile,
+    StaffTask,
+    Vehicle,
+)
+
+admin.site.register(StaffRole)
+admin.site.register(StaffProfile)
+admin.site.register(AppealSource)
+admin.site.register(ServiceDirection)
+admin.site.register(Place)
+admin.site.register(Vehicle)
+admin.site.register(Crew)
+admin.site.register(Contractor)
+admin.site.register(Product)
+admin.site.register(Company)
+admin.site.register(Contact)
+admin.site.register(Funnel)
+admin.site.register(Deal)
+admin.site.register(Call)
+admin.site.register(ClientMessage)
+admin.site.register(Deceased)
+admin.site.register(Appeal)
+admin.site.register(Order)
+admin.site.register(OrderLine)
+admin.site.register(Assignment)
+admin.site.register(Payment)
+admin.site.register(Document)
+admin.site.register(StaffTask)
+admin.site.register(HistoryEntry)
+admin.site.register(AutomationSetting)

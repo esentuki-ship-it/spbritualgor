@@ -1,0 +1,218 @@
+[
+  {
+    "sku": "ПР-104",
+    "name": "Набор атласный с узким серебряным кружевом",
+    "price": "2200.00",
+    "image": "/catalog/tekstil-v-grob/pr-104.webp"
+  },
+  {
+    "sku": "ПР-105",
+    "name": "Набор атласный стеганный с белым рюшем",
+    "price": "2500.00",
+    "image": "/catalog/tekstil-v-grob/pr-105.webp"
+  },
+  {
+    "sku": "ПР-114",
+    "name": "Набор ритуальный «Стеганка»",
+    "price": "3000.00",
+    "image": "/catalog/tekstil-v-grob/pr-114.webp"
+  },
+  {
+    "sku": "ПР-009",
+    "name": "Набор для погребения \"Габардин\" с мусульманской символикой",
+    "price": "3000.00",
+    "image": "/catalog/tekstil-v-grob/pr-009.webp"
+  },
+  {
+    "sku": "ПР-050Э",
+    "name": "Комплект атласный стеганный  \"Эконом\"",
+    "price": "3400.00",
+    "image": "/catalog/tekstil-v-grob/pr-050e.webp"
+  },
+  {
+    "sku": "ПР-047",
+    "name": "Набор для погребения габардин \"Крест\"",
+    "price": "3500.00",
+    "image": "/catalog/tekstil-v-grob/pr-047.webp"
+  },
+  {
+    "sku": "ПР-046",
+    "name": "Набор для погребения стеганный с мусульманской символиков",
+    "price": "3500.00",
+    "image": "/catalog/tekstil-v-grob/pr-046.webp"
+  },
+  {
+    "sku": "ПР-116",
+    "name": "Набор ритуальный \"Крест узорный с молитвой\"",
+    "price": "3500.00",
+    "image": "/catalog/tekstil-v-grob/pr-116.webp"
+  },
+  {
+    "sku": "ПР-103",
+    "name": "Набор для погребения \"Шанталь\"",
+    "price": "3500.00",
+    "image": "/catalog/tekstil-v-grob/pr-103.webp"
+  },
+  {
+    "sku": "ПР-043",
+    "name": "Комплект для погребения \"Грация\"",
+    "price": "3500.00",
+    "image": "/catalog/tekstil-v-grob/pr-043.webp"
+  },
+  {
+    "sku": "ПР-007/2",
+    "name": "Набор для погребения стеганный атлас с вышивкой",
+    "price": "3500.00",
+    "image": "/catalog/tekstil-v-grob/pr-007-2.webp"
+  },
+  {
+    "sku": "ПР-022",
+    "name": "Набор для погребения жаккард \"Голубь\", с православной символикой, белый",
+    "price": "3900.00",
+    "image": "/catalog/tekstil-v-grob/pr-022.webp"
+  },
+  {
+    "sku": "ПР-117",
+    "name": "Набор ритуальный \"Рогожка\"",
+    "price": "4500.00",
+    "image": "/catalog/tekstil-v-grob/pr-117.webp"
+  },
+  {
+    "sku": "ПР-041",
+    "name": "Комплект для погребения \"Соренто\"",
+    "price": "4500.00",
+    "image": "/catalog/tekstil-v-grob/pr-041.webp"
+  },
+  {
+    "sku": "ПР-110",
+    "name": "Набор ритуальный \"Барокко\"",
+    "price": "4700.00",
+    "image": "/catalog/tekstil-v-grob/pr-110.webp"
+  },
+  {
+    "sku": "ПР-101",
+    "name": "Набор для погребения \"Жасмин\"",
+    "price": "4900.00",
+    "image": "/catalog/tekstil-v-grob/pr-101.webp"
+  },
+  {
+    "sku": "ПР-019",
+    "name": "Набор для погребения жаккард, с православной символикой, золотой",
+    "price": "5300.00",
+    "image": "/catalog/tekstil-v-grob/pr-019.webp"
+  },
+  {
+    "sku": "ПР-010",
+    "name": "Набор для погребения жаккард, с православной символикой, белый",
+    "price": "5300.00",
+    "image": "/catalog/tekstil-v-grob/pr-010.webp"
+  },
+  {
+    "sku": "ПР-118",
+    "name": "Набор ритуальный \"Канон\" мадин с вышивкой",
+    "price": "5500.00",
+    "image": "/catalog/tekstil-v-grob/pr-118.webp"
+  },
+  {
+    "sku": "ПР-109",
+    "name": "Набор ритуальный \"Примавера\"",
+    "price": "5700.00",
+    "image": "/catalog/tekstil-v-grob/pr-109.webp"
+  },
+  {
+    "sku": "ПР-011",
+    "name": "Набор для погребения жаккард \"Апостол\", с волокнами люрекса",
+    "price": "5900.00",
+    "image": "/catalog/tekstil-v-grob/pr-011.webp"
+  },
+  {
+    "sku": "ПР-106",
+    "name": "Набор для погребения парчовый без вышивки",
+    "price": "6000.00",
+    "image": "/catalog/tekstil-v-grob/pr-106.webp"
+  },
+  {
+    "sku": "ПР-102",
+    "name": "Набор для погребения \"Сандре\"",
+    "price": "6500.00",
+    "image": "/catalog/tekstil-v-grob/pr-102.webp"
+  },
+  {
+    "sku": "ПР-119",
+    "name": "Набор ритуальный \"Армянский\"",
+    "price": "7500.00",
+    "image": "/catalog/tekstil-v-grob/pr-119.webp"
+  },
+  {
+    "sku": "ПР-111",
+    "name": "Набор ритуальный \"Ажур\" белый",
+    "price": "7900.00",
+    "image": "/catalog/tekstil-v-grob/pr-111.webp"
+  },
+  {
+    "sku": "ПР-112",
+    "name": "Набор ритуальный \"Амелия\"",
+    "price": "8500.00",
+    "image": "/catalog/tekstil-v-grob/pr-112.webp"
+  },
+  {
+    "sku": "ПР-005",
+    "name": "Набор для погребения \"Батист\" с вышивкой и атласной лентой",
+    "price": "8500.00",
+    "image": "/catalog/tekstil-v-grob/pr-005.webp"
+  },
+  {
+    "sku": "ПР-031",
+    "name": "Комплект \"Жемчужина\" блэкаут",
+    "price": "9000.00",
+    "image": "/catalog/tekstil-v-grob/pr-031.webp"
+  },
+  {
+    "sku": "ПР-100",
+    "name": "Комплект для погребения \"Ирис\"",
+    "price": "9000.00",
+    "image": "/catalog/tekstil-v-grob/pr-100.webp"
+  },
+  {
+    "sku": "ПИБ-1",
+    "name": "Набор для погребения \"Парча\" Икона Покров Пресвятой Богородицы (Ростовая)",
+    "price": "11500.00",
+    "image": "/catalog/tekstil-v-grob/pib-1.webp"
+  },
+  {
+    "sku": "ПВИ-1",
+    "name": "Набор для погребения \"Парча\" Венок Ирисов",
+    "price": "11500.00",
+    "image": "/catalog/tekstil-v-grob/pvi-1.webp"
+  },
+  {
+    "sku": "ПР-044",
+    "name": "Комплект для погребения бархатный \"Герб\"",
+    "price": "12000.00",
+    "image": "/catalog/tekstil-v-grob/pr-044.webp"
+  },
+  {
+    "sku": "ПГЕ-1",
+    "name": "Набор для погребения \"Парча\" Георгиевская",
+    "price": "15700.00",
+    "image": "/catalog/tekstil-v-grob/pge-1.webp"
+  },
+  {
+    "sku": "ПР-100/8",
+    "name": "Набор текстиля для погребения \"Ирис\" (Комплект в гроб + платье с шарфом)",
+    "price": "18500.00",
+    "image": "/catalog/tekstil-v-grob/pr-100-8.webp"
+  },
+  {
+    "sku": "БА-1",
+    "name": "Набор для погребения \"Бархатный\" Айвори",
+    "price": "18500.00",
+    "image": "/catalog/tekstil-v-grob/ba-1.webp"
+  },
+  {
+    "sku": "ПГ-1",
+    "name": "Набор для погребения \"Гербовый\"",
+    "price": "18900.00",
+    "image": "/catalog/tekstil-v-grob/pg-1.webp"
+  }
+]

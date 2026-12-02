@@ -1,0 +1,158 @@
+[
+  {
+    "sku": "ГШ-01",
+    "name": "\"Гладь\" шелк",
+    "price": "8100.00",
+    "image": "/catalog/groby-obitye-tkanyu/gsh-01.jpg"
+  },
+  {
+    "sku": "ГА-13",
+    "name": "\"Чехол\" Атлас",
+    "price": "14500.00",
+    "image": "/catalog/groby-obitye-tkanyu/ga-13.jpg"
+  },
+  {
+    "sku": "ГШ-03",
+    "name": "\"Полугофре\" Шелк",
+    "price": "17300.00",
+    "image": "/catalog/groby-obitye-tkanyu/gsh-03.jpg"
+  },
+  {
+    "sku": "ГШ-02",
+    "name": "\"Продольный\" Шелк",
+    "price": "18000.00",
+    "image": "/catalog/groby-obitye-tkanyu/gsh-02.jpg"
+  },
+  {
+    "sku": "ГБ-13",
+    "name": "\"Чехол\" бархат",
+    "price": "18100.00",
+    "image": "/catalog/groby-obitye-tkanyu/gb-13.jpg"
+  },
+  {
+    "sku": "ГШ-13",
+    "name": "\"Чехол\" Шелк",
+    "price": "18100.00",
+    "image": "/catalog/groby-obitye-tkanyu/gsh-13.jpg"
+  },
+  {
+    "sku": "ГШ-05",
+    "name": "\"Бант\" Шелк",
+    "price": "18300.00",
+    "image": "/catalog/groby-obitye-tkanyu/gsh-05.jpg"
+  },
+  {
+    "sku": "ГА-03",
+    "name": "\"Полугофре\" Атлас",
+    "price": "18400.00",
+    "image": "/catalog/groby-obitye-tkanyu/ga-03.jpg"
+  },
+  {
+    "sku": "ГА-07",
+    "name": "\"Луч\" Атлас",
+    "price": "18500.00",
+    "image": "/catalog/groby-obitye-tkanyu/ga-07.jpg"
+  },
+  {
+    "sku": "ГА-08/1",
+    "name": "\"Траур\" атлас №1",
+    "price": "18500.00",
+    "image": "/catalog/groby-obitye-tkanyu/ga-08-1.jpg"
+  },
+  {
+    "sku": "ГА-01",
+    "name": "\"Гладь\" атлас",
+    "price": "18700.00",
+    "image": "/catalog/groby-obitye-tkanyu/ga-01.jpg"
+  },
+  {
+    "sku": "ГБ-01",
+    "name": "\"Гладь\" бархат",
+    "price": "18900.00",
+    "image": "/catalog/groby-obitye-tkanyu/gb-01.jpg"
+  },
+  {
+    "sku": "ГА-04",
+    "name": "\"Гофре\" Атлас",
+    "price": "19300.00",
+    "image": "/catalog/groby-obitye-tkanyu/ga-04.jpg"
+  },
+  {
+    "sku": "ГШ-09",
+    "name": "\"Наполеон\" Шелк",
+    "price": "19300.00",
+    "image": "/catalog/groby-obitye-tkanyu/gsh-09.jpg"
+  },
+  {
+    "sku": "ГА-05",
+    "name": "\"Бант\" Атлас",
+    "price": "19400.00",
+    "image": "/catalog/groby-obitye-tkanyu/ga-05.jpg"
+  },
+  {
+    "sku": "ГШ-10",
+    "name": "\"Крест\" Шелк",
+    "price": "19500.00",
+    "image": "/catalog/groby-obitye-tkanyu/gsh-10.jpg"
+  },
+  {
+    "sku": "ГШ-11",
+    "name": "\"Бабочка\" шелк",
+    "price": "19600.00",
+    "image": "/catalog/groby-obitye-tkanyu/gsh-11.jpg"
+  },
+  {
+    "sku": "ГА-02",
+    "name": "\"Продольный\" Атлас",
+    "price": "19800.00",
+    "image": "/catalog/groby-obitye-tkanyu/ga-02.jpg"
+  },
+  {
+    "sku": "ГШ-07",
+    "name": "\"Луч\" Шелк",
+    "price": "20200.00",
+    "image": "/catalog/groby-obitye-tkanyu/gsh-07.jpg"
+  },
+  {
+    "sku": "ГШ-12",
+    "name": "\"Ёлка\" Шелк",
+    "price": "20300.00",
+    "image": "/catalog/groby-obitye-tkanyu/gsh-12.jpg"
+  },
+  {
+    "sku": "ГА-09",
+    "name": "\"Наполеон\" Атлас",
+    "price": "20400.00",
+    "image": "/catalog/groby-obitye-tkanyu/ga-09.jpg"
+  },
+  {
+    "sku": "ГБ-04",
+    "name": "\"Гофре\" бархат",
+    "price": "20400.00",
+    "image": "/catalog/groby-obitye-tkanyu/gb-04.jpg"
+  },
+  {
+    "sku": "ГА-10",
+    "name": "\"Крест\" Атлас",
+    "price": "20600.00",
+    "image": "/catalog/groby-obitye-tkanyu/ga-10.jpg"
+  },
+  {
+    "sku": "ГА-06",
+    "name": "\"Президент\" Атлас",
+    "price": "20900.00",
+    "image": "/catalog/groby-obitye-tkanyu/ga-06.jpg"
+  },
+  {
+    "sku": "ГА-08/М",
+    "name": "\"Траур\" атлас Темно-Синий с постелью Мия",
+    "price": "34000.00",
+    "image": "/catalog/groby-obitye-tkanyu/ga-08-m.jpg"
+  },
+  {
+    "sku": "ГА-08/М2",
+    "name": "\"Траур\" атлас с постелью Мия",
+    "price": "41000.00",
+    "image": "/catalog/groby-obitye-tkanyu/ga-08-m2.jpg"
+  }
+]

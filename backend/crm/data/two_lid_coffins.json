@@ -1,0 +1,201 @@
+[
+  {
+    "sku": "ФЭ-2Т/С/В",
+    "name": "Гроб двухкрышечный \"Элегант\"",
+    "price": "92000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fe-2t-s-v.jpg",
+    "options": {
+      "colors": [
+        "Венге",
+        "Светлый",
+        "Темный"
+      ]
+    }
+  },
+  {
+    "sku": "ФПГР-4.2 Т/С",
+    "name": "Гроб двухкрышечный \"Пегас\" 4 гранный резной",
+    "price": "115000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fpgr-4-2-t-s.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФПГР-8.2 С/Т",
+    "name": "Гроб двухкрышечный \"Пегас\" 8 гранный резной",
+    "price": "120000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fpgr-8-2-s-t.jpg",
+    "options": {
+      "colors": [
+        "Светлый",
+        "Темный"
+      ]
+    }
+  },
+  {
+    "sku": "Ф-8 Т/С",
+    "name": "Гроб двухкрышечный \"Восьмигранник\"",
+    "price": "120000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/f-8-t-s.jpg",
+    "options": {
+      "colors": [
+        "Светлый",
+        "Темный"
+      ]
+    }
+  },
+  {
+    "sku": "ФДЛ-2СГ/ТГ",
+    "name": "Гроб двухкрышечный \"Даллас\" 4 гранный",
+    "price": "125000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fdl-2sg-tg.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФВ-2",
+    "name": "Гроб двухкрышечный \"Вегас\"",
+    "price": "150000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fv-2.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФВ-2К",
+    "name": "Гроб двухкрышечный \"Вегас\" колода",
+    "price": "165000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fv-2k.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФВ-2СН",
+    "name": "Гроб двухкрышечный \"Вегас\" Синий",
+    "price": "180000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fv-2sn.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФВА-2 Т",
+    "name": "Гроб двухкрышечный \"Вегас\" темный с ангелом",
+    "price": "185000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fva-2-t.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФВ-2СК",
+    "name": "Гроб двухкрышечный \"Вегас\" Слоновая кость",
+    "price": "185000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fv-2sk.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФВА-2 Б",
+    "name": "Гроб двухкрышечный \"Вегас\" белый с Ангелом",
+    "price": "185000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fva-2-b.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФО-2",
+    "name": "Гроб двухкрышечный \"Оксфорд\"",
+    "price": "190000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fo-2.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФВПР-2 С/Т",
+    "name": "Гроб двухкрышечный \"Вегас\" плоская крышка резная",
+    "price": "190000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fvpr-2-s-t.jpg",
+    "options": {
+      "colors": [
+        "Светлый",
+        "Темный"
+      ]
+    }
+  },
+  {
+    "sku": "ФВПР-2 Б",
+    "name": "Гроб двухкрышечный \"Вегас\" плоская крышка резная Белый",
+    "price": "195000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fvpr-2-b.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФХ-2 С",
+    "name": "Гроб двухкрышечный \"Хьюстон\" светлый",
+    "price": "200000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fh-2-s.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФП-2К",
+    "name": "Гроб двухкрышечный \"Пекин\" Колода",
+    "price": "230000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fp-2k.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФЧ-2 Т",
+    "name": "Гроб двухкрышечный \"Чикаго\" темный",
+    "price": "235000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fch-2-t.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФП-2",
+    "name": "Гроб двухкрышечный \"Пекин\"",
+    "price": "240000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fp-2.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФА-2",
+    "name": "Гроб двухкрышечный \"Америка\"",
+    "price": "240000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fa-2.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ДУБ-02",
+    "name": "Гроб двухкрышечный \"Сенатор\" дубовый с балясинами",
+    "price": "250000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/dub-02.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФХ-2 Л",
+    "name": "Гроб двухкрышечный \"Хьюстон\" лаванда",
+    "price": "252000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fh-2-l.jpg",
+    "options": {}
+  },
+  {
+    "sku": "ФВКА-2С/Т",
+    "name": "Гроб двухкрышечный \"Виктория\" с ангелами",
+    "price": "260000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fvka-2s-t.jpg",
+    "options": {
+      "colors": [
+        "Светлый",
+        "Темный"
+      ]
+    }
+  },
+  {
+    "sku": "ФВК-2С/Т",
+    "name": "Гроб двухкрышечный \"Виктория\" с балясинами",
+    "price": "260000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fvk-2s-t.jpg",
+    "options": {
+      "colors": [
+        "Светлый",
+        "Темный"
+      ]
+    }
+  },
+  {
+    "sku": "ФЧ-2 Б",
+    "name": "Гроб двухкрышечный \"Чикаго\" белый",
+    "price": "280000.00",
+    "image": "/catalog/groby-dvukhkryshechnye/fch-2-b.jpg",
+    "options": {}
+  }
+]
