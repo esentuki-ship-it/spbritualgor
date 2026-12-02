@@ -54,8 +54,17 @@ jobs:
           umask 077
           ssh_dir="$(mktemp -d)"
           trap 'rm -rf -- "$ssh_dir"' EXIT
-          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/key"
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' > "$ssh_dir/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" | tr -d '\r' | awk -v host="$DEPLOY_HOST" '
+            $1 == "ssh-ed25519" && NF >= 2 { print host, $1, $2; next }
+            ($1 == host || $1 == "[" host "]:22") && $2 == "ssh-ed25519" && NF >= 3 {
+              print host, $2, $3
+            }
+          ' > "$ssh_dir/known_hosts"
+          if ! ssh-keygen -l -f "$ssh_dir/known_hosts" >/dev/null 2>&1; then
+            echo "::error::Set DEPLOY_KNOWN_HOSTS from /etc/ssh/ssh_host_ed25519_key.pub on the server."
+            exit 1
+          fi
           ssh -T -i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
             -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
