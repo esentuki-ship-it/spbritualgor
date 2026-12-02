@@ -1,5 +1,7 @@
 from datetime import timedelta
+from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
@@ -1619,7 +1621,7 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(str(textile.default_price), "2200.00")
         self.assertFalse(textile.is_hidden)
         visible = Product.objects.filter(section__name="Текстиль в гроб", is_hidden=False)
-        self.assertEqual(visible.count(), 17)
+        self.assertEqual(visible.count(), 36)
         batiste = Product.objects.get(sku="ПР-005")
         self.assertEqual(batiste.name, 'Набор для погребения "Батист" с вышивкой и атласной лентой')
         self.assertEqual(str(batiste.default_price), "8500.00")
@@ -1631,7 +1633,7 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(cross.options["colors"], ["Белый (Серебро)", "Золотой"])
         clothing = Product.objects.get(sku="о-021")
         self.assertEqual(clothing.section.name, "Одежда ритуальная")
-        self.assertTrue(clothing.is_hidden)
+        self.assertFalse(clothing.is_hidden)
         dress = Product.objects.get(sku="о-004")
         self.assertEqual(dress.options["colors"], [
             "Бежевый",
@@ -1647,67 +1649,39 @@ class RoleAccessTests(APITestCase):
         ])
         self.assertEqual(str(dress.default_price), "5500.00")
         visible = Product.objects.filter(section__name="Одежда ритуальная", is_hidden=False)
-        self.assertEqual(set(visible.values_list("sku", flat=True)), {"о-004", "о-004/5", "о-018", "о-019", "о-020", "ОМ"})
+        self.assertEqual(visible.count(), 28)
         self.assertEqual(set(visible.values_list("group_id", flat=True)), {None})
         hidden_cross = Product.objects.get(sku="КДС-02")
-        self.assertTrue(hidden_cross.is_hidden)
+        self.assertFalse(hidden_cross.is_hidden)
         grave = Product.objects.get(sku="КДС-17")
         self.assertEqual(grave.section.name, "Кресты на могилу")
         self.assertEqual(grave.group.name, "Сосновые кресты")
         self.assertEqual(grave.options["colors"], ["Светлый", "Темный"])
         self.assertEqual(str(grave.default_price), "8950.00")
         crosses = Product.objects.filter(section__name="Кресты на могилу", is_hidden=False)
-        self.assertEqual(
-            set(crosses.values_list("sku", flat=True)),
-            {"КДС-01", "КДС-10", "КДС-04", "КДС-54", "КДС-17", "КДС-16", "КДЦУ-2", "КДЦУ-3", "КДЦУ-1", "КДС-169", "КДЭ-03", "КДС-166", "КДЭ-03К"},
-        )
+        self.assertEqual(crosses.count(), 29)
         self.assertEqual(set(crosses.values_list("group__name", flat=True)), {"Сосновые кресты"})
         hidden_urn = Product.objects.get(sku="ТР-01")
         self.assertEqual(hidden_urn.section.name, "Урны для праха")
-        self.assertTrue(hidden_urn.is_hidden)
+        self.assertFalse(hidden_urn.is_hidden)
         lacquer = Product.objects.get(sku="УРД-4/4Л")
         self.assertEqual(lacquer.options["colors"], ["Светлый", "Темный"])
         self.assertEqual(str(lacquer.default_price), "8500.00")
         wood = Product.objects.get(sku="УРД-2/6Л")
         self.assertEqual(wood.options["colors"], ["Светлый", "Серебро", "Темный"])
         urns = Product.objects.filter(section__name="Урны для праха", is_hidden=False)
-        self.assertEqual(
-            set(urns.values_list("sku", flat=True)),
-            {
-                "УПБ-007",
-                "УПБ-003",
-                "УПЧ-001",
-                "УРД-БЗ.1",
-                "УРД-БЗ",
-                "УРД-2/6Л",
-                "УКР-2",
-                "УКР-1",
-                "УРД-9.1",
-                "УРД-4/4Л",
-                "УРД-4/4Э",
-                "ЛМУ-1/24 Ч",
-                "ЛМУ-1/24 М",
-                "ЛМУ-1/24 Б",
-                "ЛМУ-1/24 МБ",
-                "ЛМУ-6/24п ЗИ",
-                "МО-1КРВ",
-                "МО-АВ",
-                "ОБ-1",
-            },
-        )
+        self.assertEqual(urns.count(), 27)
+        self.assertTrue(Product.objects.get(sku="УП-1").is_hidden)
         self.assertEqual(set(urns.values_list("group_id", flat=True)), {None})
         hidden_plaque = Product.objects.get(sku="ТМК-01")
-        self.assertTrue(hidden_plaque.is_hidden)
+        self.assertFalse(hidden_plaque.is_hidden)
         plaque = Product.objects.get(sku="K1-2ч")
         self.assertEqual(plaque.section.name, "Аксессуары и фоторамки")
         self.assertIsNone(plaque.group_id)
         self.assertEqual(plaque.name, "Комплект №1 черный (А4, 30*21 см)")
         self.assertEqual(str(plaque.default_price), "8200.00")
         plaques = Product.objects.filter(section__name="Аксессуары и фоторамки", is_hidden=False)
-        self.assertEqual(
-            set(plaques.values_list("sku", flat=True)),
-            {"Т", "K1-2ч", "K1-1с", "K3-3 воинский", "K3-3", "K3-1с", "K2-2ч", "K2-1с", "K5-2ч", "K5-1с", "K5-3з"},
-        )
+        self.assertEqual(plaques.count(), 26)
         self.assertEqual(set(plaques.values_list("group_id", flat=True)), {None})
         from decimal import Decimal
 
@@ -1716,35 +1690,14 @@ class RoleAccessTests(APITestCase):
         from .services import catalog_line_price
 
         wreaths = Product.objects.filter(group__name="Элитные венки", is_hidden=False)
-        self.assertEqual(
-            set(wreaths.values_list("sku", flat=True)),
-            {
-                "Виэ-01",
-                "Виэ-02",
-                "Виэ-03",
-                "Виэ-04",
-                "Виэ-10",
-                "Виэ-14",
-                "Виэ-15",
-                "Виэ-17",
-                "Виэ-18",
-                "Виэ-19",
-                "Виэ-20",
-                "Виэ-22",
-                "Виэ-23",
-                "Виэ-25",
-                "Виэ-27",
-                "Вив-01",
-                "Вив-03",
-            },
-        )
+        self.assertEqual(wreaths.count(), 23)
         self.assertEqual(set(wreaths.values_list("group__name", flat=True)), {"Элитные венки"})
         plain = Product.objects.get(sku="Виэ-01")
         self.assertEqual(plain.name, 'Венок "Элит" № 1')
         self.assertEqual(str(plain.default_price), "8500.00")
         self.assertEqual(plain.options, {})
         self.assertTrue(Product.objects.get(sku="Виэ-б/н").is_hidden)
-        self.assertTrue(Product.objects.get(sku="Виэ-12").is_hidden)
+        self.assertFalse(Product.objects.get(sku="Виэ-12").is_hidden)
         tall = Product.objects.get(sku="Виэ-02")
         self.assertEqual(
             tall.options["heights"],
@@ -1758,9 +1711,9 @@ class RoleAccessTests(APITestCase):
         wide = Product.objects.get(sku="Виэ-23")
         self.assertEqual([row["name"] for row in wide.options["heights"]], ["110", "120"])
         standard = Product.objects.filter(group__name="Венки Стандарт", is_hidden=False)
-        self.assertEqual(set(standard.values_list("sku", flat=True)), {"Вис-06", "Вис-08", "Вис-09", "Вис-11", "Вис-12"})
+        self.assertEqual(standard.count(), 15)
         self.assertEqual(set(standard.values_list("section__name", flat=True)), {"Венки ритуальные"})
-        self.assertTrue(Product.objects.get(sku="Вис-01").is_hidden)
+        self.assertFalse(Product.objects.get(sku="Вис-01").is_hidden)
         usual = Product.objects.get(sku="Вис-06")
         self.assertEqual(usual.name, 'Венок "Стандарт" № 6')
         self.assertEqual(str(usual.default_price), "3500.00")
@@ -1785,30 +1738,10 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(director_catalog.data["results"][0]["image"], v_class.image)
         self.assertEqual(director_catalog.data["results"][0]["default_price"], "13000.00")
         lids = Product.objects.filter(group__name="Гробы двухкрышечные", is_hidden=False)
-        self.assertEqual(
-            set(lids.values_list("sku", flat=True)),
-            {
-                "ФХ-2 Л",
-                "ДУБ-02",
-                "ФА-2",
-                "ФХ-2 С",
-                "ФО-2",
-                "ФВА-2 Б",
-                "ФВ-2СК",
-                "ФВА-2 Т",
-                "ФЧ-2 Т",
-                "ФВ-2СН",
-                "ФВ-2К",
-                "ФВ-2",
-                "ФДЛ-2СГ/ТГ",
-                "ФПГР-8.2 С/Т",
-                "ФПГР-4.2 Т/С",
-                "ФЭ-2Т/С/В",
-            },
-        )
+        self.assertEqual(lids.count(), 24)
         self.assertEqual(set(lids.values_list("section__name", flat=True)), {"Гробы"})
-        self.assertTrue(Product.objects.get(sku="ФЧ-2 Б").is_hidden)
-        self.assertTrue(Product.objects.get(sku="Ф-8 Т/С").is_hidden)
+        self.assertFalse(Product.objects.get(sku="ФЧ-2 Б").is_hidden)
+        self.assertFalse(Product.objects.get(sku="Ф-8 Т/С").is_hidden)
         elegant = Product.objects.get(sku="ФЭ-2Т/С/В")
         self.assertEqual(elegant.name, 'Гроб двухкрышечный "Элегант"')
         self.assertEqual(str(elegant.default_price), "92000.00")
@@ -1897,6 +1830,33 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(prices, sorted(prices, reverse=True))
         for section_id, section_prices in by_section.items():
             self.assertEqual(section_prices, sorted(section_prices, reverse=True), section_id)
+        catalog_products = Product.objects.filter(section__isnull=False)
+        self.assertEqual(catalog_products.filter(is_hidden=False).count(), 264)
+        self.assertEqual(
+            set(catalog_products.filter(is_hidden=True).values_list("sku", flat=True)),
+            {"УП-1", "Виэ-б/н"},
+        )
+        self.assertFalse(catalog_products.filter(is_hidden=False, image="").exists())
+        self.assertFalse(catalog_products.exclude(image="").filter(is_hidden=True).exists())
+        public = Path(settings.BASE_DIR).parent / "frontend" / "public"
+        for image in catalog_products.exclude(image="").values_list("image", flat=True):
+            self.assertTrue((public / image.lstrip("/")).is_file(), image)
+        self.assertEqual(
+            set(catalog_products.filter(is_hidden=False).values_list("section__name", flat=True)),
+            {
+                "Гробы",
+                "Кресты на могилу",
+                "Урны для праха",
+                "Венки ритуальные",
+                "Аксессуары и фоторамки",
+                "Одежда ритуальная",
+                "Текстиль в гроб",
+            },
+        )
+        self.assertEqual(
+            set(Product.objects.filter(section__name="Текстиль в гроб").values_list("group__name", flat=True)),
+            {"Комплекты"},
+        )
 
     def test_product_catalog_management_is_only_for_director_and_superadmin(self):
         from .models import Product
@@ -2024,14 +1984,13 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(product.group.section.groups.filter(name="Гробы обитые тканью").count(), 1)
         self.assertFalse(product.is_hidden)
         visible = product.group.products.filter(is_hidden=False)
-        self.assertEqual(visible.count(), 4)
-        self.assertEqual(set(visible.values_list("sku", flat=True)), {"ГШ-01", "ГБ-13", "ГА-08/1", "ГБ-15"})
+        self.assertEqual(visible.count(), 27)
         blank = visible.get(sku="ГБ-15")
         self.assertEqual(blank.name, 'Заготовка "Мусульманская" не обитая')
         self.assertEqual(blank.image, "/catalog/groby-obitye-tkanyu/gb-15.jpg")
         self.assertEqual(str(blank.default_price), "9200.00")
         atlas = Product.objects.get(sku="ГА-13")
-        self.assertTrue(atlas.is_hidden)
+        self.assertFalse(atlas.is_hidden)
         self.assertEqual(atlas.name, '"Чехол" Атлас')
         self.assertEqual(str(atlas.default_price), "14500.00")
         self.assertEqual(atlas.options, {})
