@@ -1875,6 +1875,81 @@ class RoleAccessTests(APITestCase):
         for section_id, section_prices in by_section.items():
             self.assertEqual(section_prices, sorted(section_prices, reverse=True), section_id)
 
+    def test_product_catalog_management_is_only_for_director_and_superadmin(self):
+        from .models import Product
+
+        url = "/api/catalog/products/"
+        hidden = Product.objects.create(name="Скрытый тестовый товар", sku="ТЕСТ-КАТ-СКРЫТ", is_hidden=True)
+        for role in (self.agent, self.dispatcher, self.admin):
+            with self.subTest(role=role.username):
+                client = self.as_user(role)
+                self.assertEqual(client.get(url).status_code, 403)
+                self.assertEqual(client.get("/api/catalog/sections/").status_code, 403)
+                self.assertEqual(client.post(url, {"name": "Запрещено"}).status_code, 403)
+                self.assertEqual(client.patch(f"{url}{hidden.id}/", {"name": "Запрещено"}).status_code, 403)
+                self.assertEqual(client.delete(f"{url}{hidden.id}/").status_code, 403)
+                self.assertEqual(client.post("/api/directories/products/", {"name": "Запрещено"}).status_code, 405)
+
+        superadmin = self.person("catalog-superadmin", StaffRole.Code.SUPERADMIN)
+        for role in (self.director, superadmin):
+            client = self.as_user(role)
+            response = client.get(url, {"q": hidden.sku, "visibility": "hidden", "section": "none"})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.data["count"], 1)
+            row = response.data["results"][0]
+            self.assertTrue(row["is_hidden"])
+            self.assertIn("created_at", row)
+            self.assertIn("updated_at", row)
+            self.assertEqual(client.get("/api/catalog/sections/").status_code, 200)
+
+        agent = self.as_user(self.agent)
+        sales = agent.get("/api/directories/products/", {"q": hidden.sku})
+        self.assertEqual(sales.data["count"], 0)
+        self.assertEqual(self.checkout_with_line(agent, {"product_id": hidden.pk}).status_code, 400)
+
+    def test_director_manages_product_fields_without_breaking_order_links(self):
+        from .models import CatalogGroup, CatalogSection, OrderLine, Product
+
+        catalog = self.as_user(self.director)
+        url = "/api/catalog/products/"
+        section = CatalogSection.objects.create(name="Тестовый раздел каталога")
+        group = CatalogGroup.objects.create(section=section, name="Тестовая категория")
+        options = {"colors": ["белый"], "sizes": [{"name": "Большой", "price": "250.00"}]}
+        response = catalog.post(url, {
+            "name": "Тестовый товар",
+            "sku": "ТЕСТ-КАТ-НОВЫЙ",
+            "unit": "шт.",
+            "image": "/catalog/example.png",
+            "default_price": "125.00",
+            "options": options,
+            "section": section.id,
+            "group": group.id,
+            "is_test": True,
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["options"], options)
+        self.assertEqual(response.data["section_name"], section.name)
+        self.assertEqual(response.data["group_name"], group.name)
+        self.assertEqual(response.data["image"], "/catalog/example.png")
+        product_id = response.data["id"]
+        detail = f"{url}{product_id}/"
+        self.assertEqual(catalog.patch(detail, {"section": None}, format="json").status_code, 400)
+        bad_price = {"heights": [{"name": "Малый", "price": "invalid"}]}
+        self.assertEqual(catalog.patch(detail, {"options": bad_price}, format="json").status_code, 400)
+
+        line = OrderLine.objects.create(order=self.own, product_id=product_id, name="Сохранённое название", quantity=1, price=125)
+        self.assertEqual(catalog.delete(detail).status_code, 409)
+        updated = catalog.patch(detail, {"name": "Новое название", "is_hidden": True}, format="json")
+        self.assertEqual(updated.status_code, 200, updated.data)
+        line.refresh_from_db()
+        self.assertEqual(line.product_id, product_id)
+        self.assertEqual(line.name, "Сохранённое название")
+        self.assertTrue(Product.objects.get(pk=product_id).is_hidden)
+
+        unused = Product.objects.create(name="Товар без заказов")
+        self.assertEqual(catalog.delete(f"{url}{unused.id}/").status_code, 204)
+        self.assertFalse(Product.objects.filter(pk=unused.id).exists())
+
     def test_agent_adds_catalog_product_to_own_order(self):
         from decimal import Decimal
 

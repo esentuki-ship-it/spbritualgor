@@ -5,7 +5,7 @@ import { Empty, Field, FormError, LoadError, Loading, PageHeader, TestMark } fro
 import { Button } from "../components/ui/button.tsx"
 import { Input } from "../components/ui/input.tsx"
 import { Textarea } from "../components/ui/textarea.tsx"
-import { agentOnly, can, useMe } from "../shell.tsx"
+import { can, useMe } from "../shell.tsx"
 import type { CatalogItem, Page, StaffMember } from "../types.ts"
 
 const catalogs = [
@@ -15,7 +15,6 @@ const catalogs = [
   { key: "vehicles", title: "Транспорт", fields: ["name", "plate"] },
   { key: "crews", title: "Бригады", fields: ["name"] },
   { key: "contractors", title: "Подрядчики", fields: ["name", "phone", "note"] },
-  { key: "products", title: "Товары и услуги", fields: ["name", "unit", "default_price", "section"] },
 ] as const
 
 const labels: Record<string, string> = {
@@ -24,9 +23,6 @@ const labels: Record<string, string> = {
   plate: "Номер",
   phone: "Телефон",
   note: "Заметка",
-  unit: "Единица",
-  default_price: "Цена в справочнике, можно пустой",
-  section: "Раздел каталога",
 }
 
 export function DirectoriesPage() {
@@ -39,22 +35,15 @@ export function DirectoriesPage() {
     vehicles: ["places_read", "logistics", "directories_write"],
     crews: ["places_read", "logistics", "directories_write"],
     contractors: ["places_read", "logistics", "directories_write"],
-    products: ["catalog_read", "directories_write"],
   }
   const visible = catalogs.filter((item) => readable[item.key].some((cap) => can(me, cap)))
-  const [current, setCurrent] = useState<(typeof catalogs)[number]["key"]>(visible[0]?.key ?? "products")
+  const [current, setCurrent] = useState<(typeof catalogs)[number]["key"]>(visible[0]?.key ?? "sources")
   const catalog = visible.find((item) => item.key === current) ?? visible[0]
   return (
     <div className="space-y-6">
       <PageHeader
-        title={agentOnly(me) ? "Каталог" : "Справочники"}
-        text={
-          write
-            ? "Справочники, подрядчики и сотрудники. Новые записи помечаются как ТЕСТ."
-            : agentOnly(me)
-              ? "Товары и услуги с ценами. Справочник меняет администратор-логист."
-              : "Справочники открыты для чтения. Записи меняет администратор-логист."
-        }
+        title="Справочники"
+        text={write ? "Справочники, подрядчики и сотрудники. Новые записи помечаются как ТЕСТ." : "Справочники открыты для чтения."}
       />
       {can(me, "settings") ? <StaffPanel /> : null}
       {catalog ? (
@@ -80,8 +69,6 @@ export function DirectoriesPage() {
 
 function CatalogEditor({ catalog, write }: { catalog: (typeof catalogs)[number]; write: boolean }) {
   const query = useQuery<Page<CatalogItem>>(`/api/directories/${catalog.key}/`)
-  const sections = useQuery<Page<{ id: number; name: string }>>(catalog.key === "products" ? "/api/directories/sections/" : null)
-  const sectionRows = sections.data ? unwrap(sections.data) : []
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
   const [values, setValues] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
@@ -92,13 +79,7 @@ function CatalogEditor({ catalog, write }: { catalog: (typeof catalogs)[number];
     setError(null)
     setPending(true)
     try {
-      const body: Record<string, string | boolean | number | null> = { is_test: true }
-      for (const field of catalog.fields) {
-        const value = (values[field] ?? "").trim()
-        if (field === "section") body.section = value ? Number(value) : null
-        else if (field === "default_price") body[field] = value || null
-        else body[field] = value
-      }
+      const body = { is_test: true, ...Object.fromEntries(catalog.fields.map((field) => [field, (values[field] ?? "").trim()])) }
       await api(`/api/directories/${catalog.key}/`, { body, idempotencyKey })
       setValues({})
       setIdempotencyKey(crypto.randomUUID())
@@ -127,32 +108,11 @@ function CatalogEditor({ catalog, write }: { catalog: (typeof catalogs)[number];
                 row.address,
                 row.plate,
                 row.phone,
-                row.sku ? `Артикул ${row.sku}` : "",
-                row.unit,
-                row.default_price ? `${row.default_price}` : "",
-                sectionRows.find((item) => item.id === row.section)?.name,
                 row.note,
               ]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
-            {catalog.key === "products" && write ? (
-              <select
-                className="mt-2 h-9 rounded-lg border border-line bg-white px-2 text-sm"
-                value={row.section ?? ""}
-                onChange={(event) => {
-                  const section = event.target.value ? Number(event.target.value) : null
-                  void api(`/api/directories/products/${row.id}/`, { method: "PATCH", body: { section } }).then(() => query.reload())
-                }}
-              >
-                <option value="">Без раздела</option>
-                {sectionRows.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            ) : null}
           </div>
         ))}
       </div>
@@ -169,19 +129,6 @@ function CatalogEditor({ catalog, write }: { catalog: (typeof catalogs)[number];
           <Field key={field} label={labels[field] ?? field}>
             {field === "note" ? (
               <Textarea value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
-            ) : field === "section" ? (
-              <select
-                className="h-10 w-full rounded-lg border border-line bg-white px-2 text-sm"
-                value={values[field] ?? ""}
-                onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))}
-              >
-                <option value="">Без раздела</option>
-                {sectionRows.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
             ) : (
               <Input value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
             )}

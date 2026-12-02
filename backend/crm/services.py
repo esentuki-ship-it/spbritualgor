@@ -1176,7 +1176,7 @@ def submit_agent_checkout(actor, data):
             raise ValidationError({"lines": "Количество должно быть больше нуля."})
         product = None
         if row.get("product_id") not in (None, ""):
-            product = Product.objects.filter(pk=row.get("product_id")).first()
+            product = Product.objects.filter(pk=row.get("product_id"), is_hidden=False).first()
             if product is None:
                 raise ValidationError({"lines": "Товар не найден в каталоге."})
             line_name, unit, price = catalog_line_price(product, row)

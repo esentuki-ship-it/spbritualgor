@@ -72,6 +72,8 @@ from .views import (
     PaymentReconcileView,
     PlaceViewSet,
     ProductViewSet,
+    ManagedProductViewSet,
+    ManagedCatalogSectionViewSet,
     SourceViewSet,
     StaffDetailView,
     StaffListView,
@@ -95,6 +97,8 @@ router.register("directories/vehicles", VehicleViewSet, basename="vehicle")
 router.register("directories/crews", CrewViewSet, basename="crew")
 router.register("directories/contractors", ContractorViewSet, basename="contractor")
 router.register("directories/products", ProductViewSet, basename="product")
+router.register("catalog/products", ManagedProductViewSet, basename="managed-product")
+router.register("catalog/sections", ManagedCatalogSectionViewSet, basename="managed-catalog-section")
 router.register("directories/sections", CatalogSectionViewSet, basename="catalog-section")
 
 urlpatterns = [
