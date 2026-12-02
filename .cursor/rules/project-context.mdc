@@ -1,0 +1,8 @@
+---
+description: Общие инструкции и актуальный контекст Ritual CRM для всех моделей Cursor
+alwaysApply: true
+---
+Используй общие инструкции и контекст из файлов репозитория.
+
+@AGENTS.md
+@docs/project-context.md
