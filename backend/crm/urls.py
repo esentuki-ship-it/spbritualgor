@@ -1,6 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from .staff_recovery import StaffRecoveryView
 from .views import (
     AppealAcceptView,
     AppealCreateOrderView,
@@ -101,6 +102,7 @@ urlpatterns = [
     path("health/", HealthView.as_view()),
     path("meta/", MetaView.as_view()),
     path("auth/login/", LoginView.as_view()),
+    path("auth/staff-recovery/", StaffRecoveryView.as_view()),
     path("auth/demo-login/", DemoLoginView.as_view()),
     path("auth/logout/", LogoutView.as_view()),
     path("me/", MeView.as_view()),
