@@ -1,0 +1,32 @@
+name: Check deployment SSH
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: Deployment server IPv4 address or hostname
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check port 22 for an SSH banner
+        env:
+          DEPLOY_HOST: ${{ inputs.host }}
+        run: |
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          timeout 10 bash -euc '
+            exec 3<>"/dev/tcp/$1/22"
+            while IFS= read -r line <&3; do
+              if [[ "$line" == SSH-2.0-* ]]; then
+                echo "SSH reached on port 22."
+                exit 0
+              fi
+            done
+            exit 1
+          ' _ "$DEPLOY_HOST"
