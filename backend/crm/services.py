@@ -1046,6 +1046,7 @@ def catalog_line_price(product, row):
     options = product.options if isinstance(product.options, dict) else {}
     colors = [str(item) for item in options.get("colors") or [] if str(item).strip()]
     lengths = [str(item) for item in options.get("lengths") or [] if str(item).strip()]
+    inscriptions = [str(item) for item in options.get("inscriptions") or [] if str(item).strip()]
     size_prices = {}
     for item in options.get("sizes") or []:
         if isinstance(item, dict) and str(item.get("name") or "").strip():
@@ -1054,7 +1055,7 @@ def catalog_line_price(product, row):
     for item in options.get("heights") or []:
         if isinstance(item, dict) and str(item.get("name") or "").strip():
             height_prices[str(item["name"])] = Decimal(str(item["price"]))
-    if not colors and not lengths and not size_prices and not height_prices:
+    if not colors and not lengths and not inscriptions and not size_prices and not height_prices:
         price = product.default_price if product.default_price is not None else Decimal("0")
         return product.name, product.unit or "", price
     row = row or {}
@@ -1064,6 +1065,11 @@ def catalog_line_price(product, row):
         if color not in colors:
             raise ValidationError({"lines": "Выберите цвет из списка."})
         picked.append(color)
+    if inscriptions:
+        inscription = str(row.get("inscription") or "").strip()
+        if inscription not in inscriptions:
+            raise ValidationError({"lines": "Выберите текст ленты из списка."})
+        picked.append(inscription)
     if lengths:
         length = str(row.get("length") or "").strip()
         if length not in lengths:

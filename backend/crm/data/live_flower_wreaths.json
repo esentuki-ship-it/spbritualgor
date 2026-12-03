@@ -1,0 +1,122 @@
+[
+  {
+    "sku": "ПВЖ-1",
+    "name": "Подставка под венок",
+    "price": "4000.00",
+    "image": "/catalog/venki-zhivye/pvzh-1.webp"
+  },
+  {
+    "sku": "ВЖ-5",
+    "name": "Венок из живых цветов 14",
+    "price": "30000.00",
+    "image": "/catalog/venki-zhivye/vzh-5.webp"
+  },
+  {
+    "sku": "ВЖ-4",
+    "name": "Венок из живых цветов 13",
+    "price": "30000.00",
+    "image": "/catalog/venki-zhivye/vzh-4.webp"
+  },
+  {
+    "sku": "ВЖ-3",
+    "name": "Венок из живых цветов 12",
+    "price": "30000.00",
+    "image": "/catalog/venki-zhivye/vzh-3.webp"
+  },
+  {
+    "sku": "ВЖ-2",
+    "name": "Венок из живых цветов 11",
+    "price": "30000.00",
+    "image": "/catalog/venki-zhivye/vzh-2.webp"
+  },
+  {
+    "sku": "ВЖ-18",
+    "name": "Венок из живых цветов 10",
+    "price": "30000.00",
+    "image": "/catalog/venki-zhivye/vzh-18.webp"
+  },
+  {
+    "sku": "ВЖ-17",
+    "name": "Венок из живых цветов 9",
+    "price": "30000.00",
+    "image": "/catalog/venki-zhivye/vzh-17.webp"
+  },
+  {
+    "sku": "ВЖ-15",
+    "name": "Венок из живых цветов 7",
+    "price": "30000.00",
+    "image": "/catalog/venki-zhivye/vzh-15.webp"
+  },
+  {
+    "sku": "ВЖ-14",
+    "name": "Венок из живых цветов 6",
+    "price": "30000.00",
+    "image": "/catalog/venki-zhivye/vzh-14.webp"
+  },
+  {
+    "sku": "ВЖ-13",
+    "name": "Венок из живых цветов 5",
+    "price": "30000.00",
+    "image": "/catalog/venki-zhivye/vzh-13.webp"
+  },
+  {
+    "sku": "ВЖ-12",
+    "name": "Венок из живых цветов 4",
+    "price": "30000.00",
+    "image": "/catalog/venki-zhivye/vzh-12.webp"
+  },
+  {
+    "sku": "ВЖ-11",
+    "name": "Венок из живых цветов 3",
+    "price": "30000.00",
+    "image": "/catalog/venki-zhivye/vzh-11.webp"
+  },
+  {
+    "sku": "ВЖ-10",
+    "name": "Венок из живых цветов 2",
+    "price": "30000.00",
+    "image": "/catalog/venki-zhivye/vzh-10.webp"
+  },
+  {
+    "sku": "ВЖ-1",
+    "name": "Венок из живых цветов 1",
+    "price": "30000.00",
+    "image": "/catalog/venki-zhivye/vzh-1.webp"
+  },
+  {
+    "sku": "ВЖ-16",
+    "name": "Венок из живых цветов 8",
+    "price": "32000.00",
+    "image": "/catalog/venki-zhivye/vzh-16.webp"
+  },
+  {
+    "sku": "ВЖ-9",
+    "name": "Венок из живых цветов 18",
+    "price": "35000.00",
+    "image": "/catalog/venki-zhivye/vzh-9.webp"
+  },
+  {
+    "sku": "ВЖ-8",
+    "name": "Венок из живых цветов 17",
+    "price": "35000.00",
+    "image": "/catalog/venki-zhivye/vzh-8.webp"
+  },
+  {
+    "sku": "ВЖ-7",
+    "name": "Венок из живых цветов 16",
+    "price": "35000.00",
+    "image": "/catalog/venki-zhivye/vzh-7.webp"
+  },
+  {
+    "sku": "ВЖ-6",
+    "name": "Венок из живых цветов 15",
+    "price": "35000.00",
+    "image": "/catalog/venki-zhivye/vzh-6.webp"
+  },
+  {
+    "sku": "ВЖ-20",
+    "name": "Венок из живых цветов Триколор",
+    "price": "44000.00",
+    "image": "/catalog/venki-zhivye/vzh-20.webp"
+  }
+]

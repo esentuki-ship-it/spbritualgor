@@ -1559,7 +1559,7 @@ class RoleAccessTests(APITestCase):
         full_live_flowers = next(row for row in full.data["results"] if row["name"] == "Венки из живых цветов")
         self.assertEqual(
             [row["name"] for row in full_live_flowers["groups"]],
-            ["Композиции из живых цветов"],
+            ["Композиции из живых цветов", "Венки из живых цветов"],
         )
         sections = agent.get("/api/directories/sections/?filled=1")
         self.assertEqual(sections.status_code, 200, sections.data)
@@ -1569,7 +1569,7 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(empty["Фурнитура"], [])
         self.assertEqual(
             [row["name"] for row in empty["Венки из живых цветов"]],
-            ["Композиции из живых цветов"],
+            ["Композиции из живых цветов", "Венки из живых цветов"],
         )
         wreaths = next(row for row in sections.data["results"] if row["name"] == "Венки ритуальные")
         self.assertEqual(
@@ -1689,7 +1689,7 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(plaque.name, "Комплект №1 черный (А4, 30*21 см)")
         self.assertEqual(str(plaque.default_price), "8200.00")
         plaques = Product.objects.filter(section__name="Аксессуары и фоторамки", is_hidden=False)
-        self.assertEqual(plaques.count(), 26)
+        self.assertEqual(plaques.count(), 82)
         self.assertEqual(set(plaques.values_list("group_id", flat=True)), {None})
         from decimal import Decimal
 
@@ -1811,6 +1811,30 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(euro_wheel.name, 'Композиция из живых цветов "ЕвроКолесо" 60 см')
         self.assertEqual(str(euro_wheel.default_price), "30000.00")
         self.assertEqual(euro_wheel.image, "/catalog/zhivye-cvety/vzhek-2.webp")
+        fresh_wreaths = Product.objects.filter(group__name="Венки из живых цветов", is_hidden=False)
+        self.assertEqual(fresh_wreaths.count(), 20)
+        stand = fresh_wreaths.get(sku="ПВЖ-1")
+        self.assertEqual(stand.name, "Подставка под венок")
+        self.assertEqual(str(stand.default_price), "4000.00")
+        tricolor = fresh_wreaths.get(sku="ВЖ-20")
+        self.assertEqual(tricolor.name, "Венок из живых цветов Триколор")
+        self.assertEqual(str(tricolor.default_price), "44000.00")
+        ribbon = Product.objects.get(sku="ЛЗ")
+        self.assertEqual(ribbon.section.name, "Аксессуары и фоторамки")
+        self.assertIsNone(ribbon.group_id)
+        self.assertEqual(ribbon.name, "Лента на заказ 10 см (текст «золото»)")
+        self.assertEqual(str(ribbon.default_price), "1500.00")
+        self.assertEqual(len(ribbon.options["inscriptions"]), 58)
+        self.assertIn("Вечная память", ribbon.options["inscriptions"])
+        ribbon_label, _unit, ribbon_price = catalog_line_price(ribbon, {"inscription": "Вечная память"})
+        self.assertEqual(ribbon_price, Decimal("1500.00"))
+        self.assertIn("Вечная память", ribbon_label)
+        with self.assertRaises(ValidationError):
+            catalog_line_price(ribbon, {})
+        statue = Product.objects.get(sku="ЛС-160")
+        self.assertEqual(statue.name, "Статуя")
+        self.assertEqual(str(statue.default_price), "950000.00")
+        self.assertEqual(statue.section.name, "Аксессуары и фоторамки")
         lids = Product.objects.filter(group__name="Гробы двухкрышечные", is_hidden=False)
         self.assertEqual(lids.count(), 24)
         self.assertEqual(set(lids.values_list("section__name", flat=True)), {"Гробы"})
@@ -1905,7 +1929,7 @@ class RoleAccessTests(APITestCase):
         for section_id, section_prices in by_section.items():
             self.assertEqual(section_prices, sorted(section_prices, reverse=True), section_id)
         catalog_products = Product.objects.filter(section__isnull=False)
-        self.assertEqual(catalog_products.filter(is_hidden=False).count(), 303)
+        self.assertEqual(catalog_products.filter(is_hidden=False).count(), 379)
         self.assertEqual(
             set(catalog_products.filter(is_hidden=True).values_list("sku", flat=True)),
             {"УП-1", "Виэ-б/н"},

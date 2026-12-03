@@ -1,0 +1,338 @@
+[
+  {
+    "sku": "УПК-1",
+    "name": "Упаковка для урны",
+    "price": "300.00",
+    "image": "/catalog/aksessuary/upk-1.webp"
+  },
+  {
+    "sku": "НАБЦ-01",
+    "name": "Набор церковный ритуальный на картоне",
+    "price": "350.00",
+    "image": "/catalog/aksessuary/nabc-01.webp"
+  },
+  {
+    "sku": "ЛАМС",
+    "name": "Ритуальная лампадка средняя",
+    "price": "350.00",
+    "image": "/catalog/aksessuary/lams.jpg"
+  },
+  {
+    "sku": "Р-02",
+    "name": "Рушник шёлковый",
+    "price": "400.00",
+    "image": "/catalog/aksessuary/r-02.webp"
+  },
+  {
+    "sku": "ЛМА-2/4",
+    "name": "Ангел 4 см",
+    "price": "500.00",
+    "image": "/catalog/aksessuary/lma-2-4.webp"
+  },
+  {
+    "sku": "Б-1",
+    "name": "Брелок",
+    "price": "550.00",
+    "image": "/catalog/aksessuary/b-1.webp"
+  },
+  {
+    "sku": "ПП-06",
+    "name": "Шопер",
+    "price": "600.00",
+    "image": "/catalog/aksessuary/pp-06.webp"
+  },
+  {
+    "sku": "ЛС",
+    "name": "Лента стандартная шёлковая",
+    "price": "600.00",
+    "image": "/catalog/aksessuary/ls.jpg"
+  },
+  {
+    "sku": "ЛАМБ",
+    "name": "Ритуальная лампадка большая 17,3 см",
+    "price": "650.00",
+    "image": "/catalog/aksessuary/lamb.webp"
+  },
+  {
+    "sku": "Р-01",
+    "name": "Рушник габардин",
+    "price": "690.00",
+    "image": "/catalog/aksessuary/r-01.jpg"
+  },
+  {
+    "sku": "ПД-005",
+    "name": "Подушка орденская",
+    "price": "850.00",
+    "image": "/catalog/aksessuary/pd-005.webp"
+  },
+  {
+    "sku": "ЛАМБ-1",
+    "name": "Ритуальная лампадка большая 25,5см",
+    "price": "950.00",
+    "image": "/catalog/aksessuary/lamb-1.jpg"
+  },
+  {
+    "sku": "ВП-001",
+    "name": "Ваза пластиковая",
+    "price": "950.00",
+    "image": "/catalog/aksessuary/vp-001.webp"
+  },
+  {
+    "sku": "ЛМРЛ-3/К",
+    "name": "Роза бутон лепесток Красные",
+    "price": "1000.00",
+    "image": "/catalog/aksessuary/lmrl-3-k.jpg"
+  },
+  {
+    "sku": "ФР-А5",
+    "name": "Фоторамка \"Память\" миниэконом",
+    "price": "1200.00",
+    "image": "/catalog/aksessuary/fr-a5.webp"
+  },
+  {
+    "sku": "ЛЗ",
+    "name": "Лента на заказ 10 см (текст «золото»)",
+    "price": "1500.00",
+    "image": "/catalog/aksessuary/lz.webp"
+  },
+  {
+    "sku": "Р-03",
+    "name": "Рушник бязь",
+    "price": "1900.00",
+    "image": "/catalog/aksessuary/r-03.webp"
+  },
+  {
+    "sku": "ПО-001",
+    "name": "Планшет для орденов",
+    "price": "1900.00",
+    "image": "/catalog/aksessuary/po-001.webp"
+  },
+  {
+    "sku": "ЛМРБ-5/Б",
+    "name": "Роза бутон макси Белая",
+    "price": "2900.00",
+    "image": "/catalog/aksessuary/lmrb-5-b.webp"
+  },
+  {
+    "sku": "ЛМРБ-5/К",
+    "name": "Роза бутон макси Красная",
+    "price": "2900.00",
+    "image": "/catalog/aksessuary/lmrb-5-k.webp"
+  },
+  {
+    "sku": "ЛМШ-1",
+    "name": "Шар (диаметр 7,5 см)",
+    "price": "3000.00",
+    "image": "/catalog/aksessuary/lmsh-1.webp"
+  },
+  {
+    "sku": "ЛМПВ-1/13 Ч",
+    "name": "Полуваза 13 см черная",
+    "price": "3000.00",
+    "image": "/catalog/aksessuary/lmpv-1-13-ch.webp"
+  },
+  {
+    "sku": "ЛМПВ-1/13 Б",
+    "name": "Полуваза 13 см белая",
+    "price": "3000.00",
+    "image": "/catalog/aksessuary/lmpv-1-13-b.webp"
+  },
+  {
+    "sku": "ЛМПВ-1/13 С",
+    "name": "Полуваза 13 см серая",
+    "price": "3000.00",
+    "image": "/catalog/aksessuary/lmpv-1-13-s.webp"
+  },
+  {
+    "sku": "ЛМПВ-2/17 С",
+    "name": "Полуваза 17 см серая",
+    "price": "3000.00",
+    "image": "/catalog/aksessuary/lmpv-2-17-s.webp"
+  },
+  {
+    "sku": "ЛМПВ-2/17 Б",
+    "name": "Полуваза 17 см белая",
+    "price": "3000.00",
+    "image": "/catalog/aksessuary/lmpv-2-17-b.webp"
+  },
+  {
+    "sku": "ЛМПВ-2/17 Ч",
+    "name": "Полуваза 17 см черная",
+    "price": "3000.00",
+    "image": "/catalog/aksessuary/lmpv-2-17-ch.webp"
+  },
+  {
+    "sku": "ФР-А4-Э",
+    "name": "Фоторамка \"Память\" ЭКСКЛЮЗИВ",
+    "price": "3000.00",
+    "image": "/catalog/aksessuary/fr-a4-e.webp"
+  },
+  {
+    "sku": "ЛМПВ-3/20 Ч",
+    "name": "Полуваза 20 см черная",
+    "price": "3200.00",
+    "image": "/catalog/aksessuary/lmpv-3-20-ch.webp"
+  },
+  {
+    "sku": "ЛМПВ-3/20 Б",
+    "name": "Полуваза 20 см белая",
+    "price": "3200.00",
+    "image": "/catalog/aksessuary/lmpv-3-20-b.webp"
+  },
+  {
+    "sku": "ЛМПВ-3/20 С",
+    "name": "Полуваза 20 см серая",
+    "price": "3200.00",
+    "image": "/catalog/aksessuary/lmpv-3-20-s.webp"
+  },
+  {
+    "sku": "ЛМК-40/У",
+    "name": "Крестик 40 см с Иисусом",
+    "price": "4000.00",
+    "image": "/catalog/aksessuary/lmk-40-u.webp"
+  },
+  {
+    "sku": "Г-1/Б",
+    "name": "Гвоздика 34см Белая",
+    "price": "4500.00",
+    "image": "/catalog/aksessuary/g-1-b.webp"
+  },
+  {
+    "sku": "Г-1/К",
+    "name": "Гвоздика 34см Красная",
+    "price": "4500.00",
+    "image": "/catalog/aksessuary/g-1-k.webp"
+  },
+  {
+    "sku": "ЛМРК-3/32Б",
+    "name": "Роза куст 32см Белая",
+    "price": "4900.00",
+    "image": "/catalog/aksessuary/lmrk-3-32b.webp"
+  },
+  {
+    "sku": "ЛМРК-3/32К",
+    "name": "Роза куст 32см Красная",
+    "price": "4900.00",
+    "image": "/catalog/aksessuary/lmrk-3-32k.webp"
+  },
+  {
+    "sku": "ЛМР-2/34Б",
+    "name": "Розы 34см Белые",
+    "price": "4900.00",
+    "image": "/catalog/aksessuary/lmr-2-34b.webp"
+  },
+  {
+    "sku": "ЛМР-2/34К",
+    "name": "Розы 34см Красные",
+    "price": "4900.00",
+    "image": "/catalog/aksessuary/lmr-2-34k.webp"
+  },
+  {
+    "sku": "ЛМА-1/22",
+    "name": "Ангел 22 см с подсвечником",
+    "price": "4900.00",
+    "image": "/catalog/aksessuary/lma-1-22.webp"
+  },
+  {
+    "sku": "ЛММ-1/12",
+    "name": "Матрона 12 см Белая",
+    "price": "5000.00",
+    "image": "/catalog/aksessuary/lmm-1-12.webp"
+  },
+  {
+    "sku": "ЛМР-1 С",
+    "name": "Розы 60 см серые",
+    "price": "5000.00",
+    "image": "/catalog/aksessuary/lmr-1-s.webp"
+  },
+  {
+    "sku": "К-1/Б",
+    "name": "Калла 36см Белые",
+    "price": "6000.00",
+    "image": "/catalog/aksessuary/k-1-b.webp"
+  },
+  {
+    "sku": "ЛМВ-2/22",
+    "name": "ВАЗА АМФОРА",
+    "price": "6000.00",
+    "image": "/catalog/aksessuary/lmv-2-22.webp"
+  },
+  {
+    "sku": "ЛМР-1 З",
+    "name": "Розы 60 см золото",
+    "price": "6000.00",
+    "image": "/catalog/aksessuary/lmr-1-z.webp"
+  },
+  {
+    "sku": "ЛМР-1 В",
+    "name": "Розы 60 см красные",
+    "price": "6000.00",
+    "image": "/catalog/aksessuary/lmr-1-v.webp"
+  },
+  {
+    "sku": "ЛМСО-1",
+    "name": "СТОЛБИК ОГРАДЫ",
+    "price": "6500.00",
+    "image": "/catalog/aksessuary/lmso-1.webp"
+  },
+  {
+    "sku": "ЛМВ-1/22",
+    "name": "Ваза \"Классик\" 22 см",
+    "price": "7000.00",
+    "image": "/catalog/aksessuary/lmv-1-22.webp"
+  },
+  {
+    "sku": "ФД-01",
+    "name": "Футляр для флага и наград",
+    "price": "8000.00",
+    "image": "/catalog/aksessuary/fd-01.webp"
+  },
+  {
+    "sku": "ЛМВК-3/35",
+    "name": "ВАЗА МОДЕРН КОМБИ",
+    "price": "12000.00",
+    "image": "/catalog/aksessuary/lmvk-3-35.webp"
+  },
+  {
+    "sku": "ВК-01",
+    "name": "Ваза из гранита",
+    "price": "12000.00",
+    "image": "/catalog/aksessuary/vk-01.webp"
+  },
+  {
+    "sku": "ЛМСТ-1",
+    "name": "СТОЛИК 40*40",
+    "price": "15500.00",
+    "image": "/catalog/aksessuary/lmst-1.webp"
+  },
+  {
+    "sku": "ЛМЦ-1",
+    "name": "Цветник 100*50",
+    "price": "21000.00",
+    "image": "/catalog/aksessuary/lmc-1.webp"
+  },
+  {
+    "sku": "ЛМСТК-3",
+    "name": "Столик Люкс (круглый) диаметр 45 см",
+    "price": "36000.00",
+    "image": "/catalog/aksessuary/lmstk-3.webp"
+  },
+  {
+    "sku": "ЛМЛО-2",
+    "name": "Лавка Люкс (овал)",
+    "price": "45000.00",
+    "image": "/catalog/aksessuary/lmlo-2.webp"
+  },
+  {
+    "sku": "ЛМП-1",
+    "name": "Подиум 140*80*23 см",
+    "price": "99000.00",
+    "image": "/catalog/aksessuary/lmp-1.webp"
+  },
+  {
+    "sku": "ЛС-160",
+    "name": "Статуя",
+    "price": "950000.00",
+    "image": "/catalog/aksessuary/ls-160.webp"
+  }
+]

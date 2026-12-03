@@ -62,7 +62,7 @@ class ProductSerializer(serializers.ModelSerializer):
     def validate_options(self, value):
         if not isinstance(value, dict):
             raise serializers.ValidationError("Укажите варианты в виде объекта JSON.")
-        for field in ("colors", "lengths"):
+        for field in ("colors", "lengths", "inscriptions"):
             if field in value and (
                 not isinstance(value[field], list) or not all(isinstance(item, str) for item in value[field])
             ):

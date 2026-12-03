@@ -23,6 +23,7 @@ type CartLine = {
   length?: string
   size?: string
   height?: string
+  inscription?: string
 }
 
 const CART_STORAGE = "ritual.agent.cart"
@@ -769,6 +770,7 @@ function CatalogProductCard({
 }) {
   const colors = item.options?.colors || []
   const lengths = item.options?.lengths || []
+  const inscriptions = item.options?.inscriptions || []
   const rawSizes = item.options?.sizes || []
   const rawHeights = item.options?.heights || []
   const sizes = pricedOptions(rawSizes)
@@ -777,6 +779,7 @@ function CatalogProductCard({
   const [length, setLength] = useState(lengths.includes("1.90") ? "1.90" : lengths[0] || "")
   const [size, setSize] = useState(rawSizes.find((row) => row.name === "Стандарт")?.name || rawSizes[0]?.name || "")
   const [height, setHeight] = useState(rawHeights[0]?.name || "")
+  const [inscription, setInscription] = useState(inscriptions[0] || "")
   const chosenPrice =
     sizes.find((row) => row.name === size)?.price ||
     heights.find((row) => row.name === height)?.price ||
@@ -786,6 +789,7 @@ function CatalogProductCard({
     lengths.length ? length : "",
     sizes.length ? size : "",
     heights.length ? height : "",
+    inscriptions.length ? inscription : "",
   ].filter(Boolean)
   const titled = picked.length ? `${item.name} (${picked.join(", ")})` : item.name
   return (
@@ -834,6 +838,20 @@ function CatalogProductCard({
             </div>
           </div>
         ) : null}
+        {inscriptions.length ? (
+          <label className="block pt-2 text-sm text-[#666]">
+            Текст ленты
+            <select
+              className="mt-2 w-full rounded-xl border border-[#d7d2c6] bg-white px-3 py-2 text-sm text-[#222]"
+              value={inscription}
+              onChange={(event) => setInscription(event.target.value)}
+            >
+              {inscriptions.map((value) => (
+                <option key={value} value={value}>{value}</option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <p className="text-sm text-[#888]">
           {chosenPrice ? `${formatMoney(chosenPrice)} ₽` : "Цена не указана"}
           {item.unit ? ` · ${item.unit}` : ""}
@@ -854,6 +872,7 @@ function CatalogProductCard({
               length: lengths.length ? length : undefined,
               size: sizes.length ? size : undefined,
               height: heights.length ? height : undefined,
+              inscription: inscriptions.length ? inscription : undefined,
             }
             void Promise.resolve(onAdd(line))
               .then(() => onNotice(`В корзине: ${titled}`))
@@ -1143,6 +1162,7 @@ function CheckoutScreen({
                   length: line.length || "",
                   size: line.size || "",
                   height: line.height || "",
+                  inscription: line.inscription || "",
                 }
               : { name: line.name, quantity: String(line.quantity) },
           ),

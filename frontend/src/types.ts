@@ -480,6 +480,7 @@ export type CatalogItem = {
   options?: {
     colors?: string[]
     lengths?: string[]
+    inscriptions?: string[]
     sizes?: Array<{ name: string; price: string }>
     heights?: Array<{ name: string; price: string }>
     description?: string
