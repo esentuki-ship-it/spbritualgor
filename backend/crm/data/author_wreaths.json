@@ -1,0 +1,92 @@
+[
+  {
+    "sku": "ВИА-07",
+    "name": "Венок \"Авторский\" №7",
+    "price": "11500.00",
+    "image": "/catalog/venki-avtorskie/via-07.webp"
+  },
+  {
+    "sku": "ВИА-08",
+    "name": "Венок \"Авторский\" №8",
+    "price": "11500.00",
+    "image": "/catalog/venki-avtorskie/via-08.webp"
+  },
+  {
+    "sku": "ВИА-19",
+    "name": "Венок \"Авторский\" №19",
+    "price": "13500.00",
+    "image": "/catalog/venki-avtorskie/via-19.webp"
+  },
+  {
+    "sku": "ВИА-18",
+    "name": "Венок \"Авторский\" №18",
+    "price": "13500.00",
+    "image": "/catalog/venki-avtorskie/via-18.webp"
+  },
+  {
+    "sku": "ВИА-16",
+    "name": "Венок \"Авторский\" №16",
+    "price": "13500.00",
+    "image": "/catalog/venki-avtorskie/via-16.webp"
+  },
+  {
+    "sku": "ВИА-15",
+    "name": "Венок \"Авторский\" №15",
+    "price": "13500.00",
+    "image": "/catalog/venki-avtorskie/via-15.webp"
+  },
+  {
+    "sku": "ВИА-14",
+    "name": "Венок \"Авторский\" №14",
+    "price": "13500.00",
+    "image": "/catalog/venki-avtorskie/via-14.webp"
+  },
+  {
+    "sku": "ВИА-13",
+    "name": "Венок \"Авторский\" №13",
+    "price": "13500.00",
+    "image": "/catalog/venki-avtorskie/via-13.webp"
+  },
+  {
+    "sku": "ВИА-12",
+    "name": "Венок \"Авторский\" №12",
+    "price": "13500.00",
+    "image": "/catalog/venki-avtorskie/via-12.webp"
+  },
+  {
+    "sku": "ВИА-03",
+    "name": "Венок \"Авторский\" №3",
+    "price": "13500.00",
+    "image": "/catalog/venki-avtorskie/via-03.webp"
+  },
+  {
+    "sku": "ВИА-05",
+    "name": "Венок \"Авторский\" №5",
+    "price": "13500.00",
+    "image": "/catalog/venki-avtorskie/via-05.webp"
+  },
+  {
+    "sku": "ВИА-06",
+    "name": "Венок \"Авторский\" №6",
+    "price": "13500.00",
+    "image": "/catalog/venki-avtorskie/via-06.webp"
+  },
+  {
+    "sku": "ВИА-04",
+    "name": "Венок \"Авторский\" №4",
+    "price": "13500.00",
+    "image": "/catalog/venki-avtorskie/via-04.webp"
+  },
+  {
+    "sku": "ВИА-09",
+    "name": "Венок \"Авторский\" №9",
+    "price": "13500.00",
+    "image": "/catalog/venki-avtorskie/via-09.webp"
+  },
+  {
+    "sku": "ВИА-10",
+    "name": "Венок \"Авторский\" №10",
+    "price": "13500.00",
+    "image": "/catalog/venki-avtorskie/via-10.webp"
+  }
+]
