@@ -448,7 +448,9 @@ def notify_directors(order, text):
 
     from .models import StaffRole
 
-    users = get_user_model().objects.filter(staff_roles__role=StaffRole.Code.DIRECTOR).distinct()
+    users = get_user_model().objects.filter(
+        staff_roles__role__in=[StaffRole.Code.DIRECTOR, StaffRole.Code.SUPERADMIN]
+    ).distinct()
     for user in users:
         notify(user, order, text)
 

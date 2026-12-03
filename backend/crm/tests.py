@@ -599,6 +599,117 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(made.data["accepted_by"]["id"], self.dispatcher.id)
         self.assertFalse(made.data["access"]["see_money"])
 
+    def test_dispatcher_marks_ready_and_requests_a_change(self):
+        from django.utils import timezone
+
+        from .models import Assignment, Notification, OrderChangeRequest, OrderLine, Place, Vehicle
+
+        vehicle = Vehicle.objects.create(name="ТЕСТ Катафалк", plate="ТЕСТ 001", is_test=True)
+        place = Place.objects.create(name="ТЕСТ Кладбище", address="ТЕСТ адрес", is_test=True)
+        dispatcher = self.as_user(self.dispatcher)
+        card = dispatcher.get(f"/api/orders/{self.own.id}/")
+        self.assertEqual(card.status_code, 200, card.data)
+        self.assertTrue(card.data["access"]["edit_logistics"])
+        self.assertTrue(card.data["access"]["mark_ready"])
+        self.assertTrue(card.data["access"]["request_change"])
+        self.assertFalse(card.data["access"]["see_money"])
+        self.assertFalse(card.data["access"]["handoff"])
+        self.assertEqual(dispatcher.get("/api/directories/vehicles/").status_code, 200)
+        assigned = dispatcher.post(
+            f"/api/orders/{self.own.id}/assignments/",
+            {"work_type": "ТЕСТ Выезд", "vehicle_id": vehicle.id, "place_id": place.id},
+            format="json",
+        )
+        self.assertEqual(assigned.status_code, 201, assigned.data)
+        self.assertEqual(assigned.data["vehicle"]["id"], vehicle.id)
+        from datetime import date
+
+        from .models import Payment
+
+        line = OrderLine.objects.create(order=self.own, name="ТЕСТ Венок", quantity="1", price="10.00")
+        Payment.objects.create(order=self.own, amount="10.00", paid_on=date.today(), method="cash")
+        delivered = dispatcher.patch(
+            f"/api/orders/{self.own.id}/lines/{line.id}/",
+            {"delivery": "delivery"},
+            format="json",
+        )
+        self.assertEqual(delivered.status_code, 200, delivered.data)
+        self.assertEqual(delivered.data["delivery"], "delivery")
+        self.own.refresh_from_db()
+        self.assertEqual(self.own.stage, Order.Stage.IN_WORK)
+        self.assertEqual(self.own.settlement_status, Order.Settlement.OPEN)
+        blocked = dispatcher.patch(
+            f"/api/orders/{self.own.id}/lines/{line.id}/",
+            {"name": "ТЕСТ чужое имя"},
+            format="json",
+        )
+        self.assertEqual(blocked.status_code, 403)
+        self.assertEqual(
+            self.as_user(self.agent).post(
+                f"/api/orders/{self.own.id}/ready/",
+                {"kind": "assembled"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        marked = dispatcher.post(f"/api/orders/{self.own.id}/ready/", {"kind": "assembled"}, format="json")
+        self.assertEqual(marked.status_code, 200, marked.data)
+        self.assertIsNotNone(marked.data["assembled_at"])
+        self.assertEqual(
+            Notification.objects.filter(user=self.agent, order=self.own, text__contains="заказ собран").count(),
+            1,
+        )
+        again = dispatcher.post(f"/api/orders/{self.own.id}/ready/", {"kind": "assembled"}, format="json")
+        self.assertEqual(again.status_code, 200, again.data)
+        self.assertEqual(
+            Notification.objects.filter(user=self.agent, order=self.own, text__contains="заказ собран").count(),
+            1,
+        )
+        transport = dispatcher.post(f"/api/orders/{self.own.id}/ready/", {"kind": "transport"}, format="json")
+        self.assertEqual(transport.status_code, 200, transport.data)
+        self.assertTrue(
+            Notification.objects.filter(user=self.agent, order=self.own, text__contains="транспорт назначен").exists()
+        )
+        notes = self.as_user(self.agent).get("/api/notifications/")
+        self.assertTrue(any("заказ собран" in item["text"] for item in notes.data["items"]))
+        asked = dispatcher.post(
+            f"/api/orders/{self.own.id}/change-request/",
+            {"text": "ТЕСТ. Заменить венок"},
+            format="json",
+        )
+        self.assertEqual(asked.status_code, 201, asked.data)
+        self.assertTrue(
+            Notification.objects.filter(user=self.director, order=self.own, text__contains="запрос на правку").exists()
+        )
+        counts = self.as_user(self.director).get("/api/menu-counts/")
+        self.assertEqual(counts.status_code, 200, counts.data)
+        self.assertGreaterEqual(counts.data["orders"], 1)
+
+        moment = timezone.now()
+        Assignment.objects.create(order=self.foreign, work_type="ТЕСТ Рейс", planned_start=moment, planned_end=moment)
+        OrderChangeRequest.objects.create(order=self.foreign, author=self.agent, text="ТЕСТ. Не должно остаться")
+        director = self.as_user(self.director)
+        self.assertEqual(director.delete(f"/api/orders/{self.foreign.id}/").status_code, 204)
+        listed = {row["id"] for row in director.get("/api/orders/").data["results"]}
+        self.assertNotIn(self.foreign.id, listed)
+        self.assertNotIn(
+            self.foreign.id,
+            {row["id"] for row in self.as_user(self.other).get("/api/orders/").data["results"]},
+        )
+        board = director.get("/api/dashboard/")
+        admin_board = self.as_user(self.admin).get("/api/dashboard/")
+        self.assertNotIn(self.foreign.id, {row["id"] for row in admin_board.data["split_queue"]})
+        self.assertFalse(any(item["order_id"] == self.foreign.id for item in board.data["change_requests"]))
+        self.assertNotIn(self.foreign.number, {row["order_number"] for row in board.data["assignments_today"]})
+        stages = {row["value"]: row["count"] for row in board.data["orders_by_stage"]}
+        self.assertEqual(stages["in_work"], 1)
+        logistics = self.as_user(self.admin).get("/api/logistics/")
+        self.assertEqual(logistics.status_code, 200, logistics.data)
+        self.assertNotIn(self.foreign.id, {row["id"] for row in logistics.data["desk"]["new_orders"]})
+        visible_runs = {row["order_number"] for row in logistics.data["assignments"]}
+        visible_runs.update(row["order_number"] for row in logistics.data["unscheduled"])
+        self.assertNotIn(self.foreign.number, visible_runs)
+
     def test_director_approves_discount_without_changing_stage_or_settings(self):
         client = self.as_user(self.admin)
         marked = client.patch(

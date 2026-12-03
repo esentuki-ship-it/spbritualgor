@@ -656,6 +656,8 @@ class Order(TimeStamped):
     pay_coverage = models.CharField("тип оплаты", max_length=16, choices=PayCoverage.choices, blank=True)
     phone_withheld = models.BooleanField("телефон скрыт от агента", default=False)
     will_call_at = models.DateTimeField("агент нажал «Позвонит»", null=True, blank=True)
+    assembled_at = models.DateTimeField("заказ собран", null=True, blank=True)
+    transport_marked_at = models.DateTimeField("транспорт назначен", null=True, blank=True)
     is_test = models.BooleanField("тестовая запись", default=False)
 
     class Meta:

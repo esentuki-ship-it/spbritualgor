@@ -342,16 +342,21 @@ function AgentFrame({
         <span className="max-w-[9rem] truncate text-right text-[13px]">Агент: {agentLabel}</span>
       </header>
       {notices.data?.unread ? (
-        <p className="bg-[#fff8e8] px-4 py-1.5 text-xs text-[#6d5b32]">
-          Уведомления: {notices.data.unread}
-          <button
-            type="button"
-            className="ml-3 underline"
-            onClick={() => void api("/api/notifications/", { method: "POST", body: {} }).then(() => notices.reload())}
-          >
-            Прочитать
-          </button>
-        </p>
+        <div className="bg-[#fff8e8] px-4 py-1.5 text-xs text-[#6d5b32]">
+          <p>
+            Уведомления: {notices.data.unread}
+            <button
+              type="button"
+              className="ml-3 underline"
+              onClick={() => void api("/api/notifications/", { method: "POST", body: {} }).then(() => notices.reload())}
+            >
+              Прочитать
+            </button>
+          </p>
+          {notices.data.items.slice(0, 3).map((item) => (
+            <p key={item.id} className="mt-1">{item.text}</p>
+          ))}
+        </div>
       ) : null}
       <div className="flex-1 px-3 pt-3 pb-24">{children}</div>
       <nav className="fixed bottom-0 left-1/2 z-20 grid w-full max-w-[920px] -translate-x-1/2 grid-cols-4 border-t border-[#ece7df] bg-white px-1 pt-1.5 pb-2">

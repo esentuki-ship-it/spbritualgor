@@ -187,6 +187,7 @@ class MetaView(APIView):
                 "order_stages": choices_of(Order.Stage),
                 "settlement_statuses": choices_of(Order.Settlement),
                 "line_statuses": choices_of(OrderLine.Status),
+                "line_deliveries": choices_of(OrderLine.Delivery),
                 "assignment_statuses": choices_of(Assignment.Status),
                 "payment_methods": choices_of(Payment.Method),
                 "payment_confirms": choices_of(Payment.Confirm),
@@ -449,9 +450,10 @@ class DashboardView(APIView):
             else [],
         }
         if has(user, Cap.LOGISTICS) or has(user, Cap.ORDERS_ALL) or has(user, Cap.ORDERS_OWN):
-            assignments_today = Assignment.objects.filter(planned_start__date=today).exclude(
-                status=Assignment.Status.CANCELLED
-            )
+            assignments_today = Assignment.objects.filter(
+                planned_start__date=today,
+                order__deleted_at__isnull=True,
+            ).exclude(status=Assignment.Status.CANCELLED)
             if not (has(user, Cap.LOGISTICS) or has(user, Cap.ORDERS_ALL)):
                 assignments_today = assignments_today.filter(order__agent=user)
             payload["assignments_today"] = AssignmentSerializer(
@@ -464,7 +466,7 @@ class DashboardView(APIView):
         payload["overlap_count"] = count_conflicting_assignments() if has(user, Cap.LOGISTICS) else None
         if has(user, Cap.FINANCES):
             lines_total = Decimal("0")
-            for line in OrderLine.objects.all():
+            for line in OrderLine.objects.filter(order__deleted_at__isnull=True):
                 lines_total += line.amount
             paid = (
                 Payment.objects.filter(awaiting_provider=False).aggregate(total=Sum("amount"))["total"]
@@ -496,7 +498,9 @@ class DashboardView(APIView):
                 status=Assignment.Status.CANCELLED
             )
             pending = (
-                Order.objects.exclude(stage__in=[Order.Stage.COMPLETED, Order.Stage.CANCELLED])
+                Order.objects.filter(deleted_at__isnull=True).exclude(
+                    stage__in=[Order.Stage.COMPLETED, Order.Stage.CANCELLED]
+                )
                 .annotate(has_goods=Exists(goods), has_transport=Exists(transport))
                 .filter(Q(has_goods=False) | Q(has_transport=False))
                 .order_by("-created_at")[:30]
@@ -530,7 +534,10 @@ class DashboardView(APIView):
             payload["cancellation_requests"] = []
         if has_director_access(user):
             changes = (
-                OrderChangeRequest.objects.filter(state=OrderChangeRequest.State.PENDING)
+                OrderChangeRequest.objects.filter(
+                    state=OrderChangeRequest.State.PENDING,
+                    order__deleted_at__isnull=True,
+                )
                 .select_related("order", "author")
                 .order_by("-created_at")[:20]
             )
@@ -547,7 +554,7 @@ class DashboardView(APIView):
             ]
         else:
             payload["change_requests"] = []
-        recent = HistoryEntry.objects.select_related("actor")
+        recent = HistoryEntry.objects.select_related("actor").exclude(order__deleted_at__isnull=False)
         if not (has(user, Cap.REPORTS) or has(user, Cap.SETTINGS)):
             if has(user, Cap.APPEALS_ALL) and not has(user, Cap.ORDERS_ALL):
                 recent = recent.filter(order__isnull=True)
@@ -561,6 +568,36 @@ class DashboardView(APIView):
             )
         payload["recent_changes"] = HistorySerializer(recent.order_by("-created_at", "-id")[:12], many=True).data
         return Response(payload)
+
+
+class MenuCountsView(APIView):
+    def get(self, request):
+        user = request.user
+        counts = {}
+        if has_director_access(user):
+            changes = OrderChangeRequest.objects.filter(
+                state=OrderChangeRequest.State.PENDING,
+                order__deleted_at__isnull=True,
+            ).count()
+            cancels = visible_orders(user).filter(cancellation_state=Order.CancelRequest.PENDING).count()
+            counts["orders"] = changes + cancels
+        if has(user, Cap.APPEALS_ALL):
+            appeals = visible_appeals(user)
+            counts["appeals"] = appeals.filter(status=Appeal.Status.NEW).count()
+            counts["unassigned"] = appeals.filter(agent__isnull=True).exclude(
+                status__in=[
+                    Appeal.Status.REFUSED,
+                    Appeal.Status.CANCELLED,
+                    Appeal.Status.DUPLICATE,
+                    Appeal.Status.ORDER_CREATED,
+                ]
+            ).count()
+        if has(user, Cap.ASSIGN_AGENT) or has_director_access(user):
+            counts["distribution"] = visible_appeals(user).filter(
+                agent__isnull=True,
+                status__in=[Appeal.Status.NEW, Appeal.Status.IN_PROGRESS],
+            ).count()
+        return Response({key: value for key, value in counts.items() if value})
 
 
 class AutomationView(APIView):
@@ -1147,7 +1184,9 @@ class OrderLineListCreateView(APIView):
 class OrderLineDetailView(APIView):
     def patch(self, request, order_pk, pk):
         order = order_or_404(request.user, order_pk)
-        if not order_access(request.user, order)["edit_lines"]:
+        access = order_access(request.user, order)
+        delivery_only = set(request.data.keys()) <= {"delivery"}
+        if not access["edit_lines"] and not (delivery_only and access["edit_logistics"]):
             raise PermissionDenied("Состав этого заказа менять нельзя.")
         line = get_object_or_404(order.lines, pk=pk)
         if "contractor_id" in request.data and not order_access(request.user, order)["edit_logistics"]:
@@ -1157,7 +1196,8 @@ class OrderLineDetailView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         line = serializer.save()
-        refresh_settlement(order, actor=request.user)
+        if not delivery_only:
+            refresh_settlement(order, actor=request.user)
         return Response(OrderLineSerializer(line, context={"request": request}).data)
 
 
@@ -1165,7 +1205,7 @@ class AssignmentListCreateView(APIView):
     def post(self, request, order_pk):
         order = order_or_404(request.user, order_pk)
         if not order_access(request.user, order)["edit_logistics"]:
-            raise PermissionDenied("Задания логистики создаёт администратор-логист.")
+            raise PermissionDenied("Задание логистики создаёт диспетчер или администратор-логист.")
 
         def callback():
             serializer = AssignmentSerializer(data=request.data, context={"request": request})
@@ -1447,12 +1487,16 @@ class LogisticsView(APIView):
         if end <= start:
             end = start + timedelta(days=7)
         scheduled = (
-            Assignment.objects.filter(planned_start__date__gte=start, planned_start__date__lt=end)
+            Assignment.objects.filter(
+                planned_start__date__gte=start,
+                planned_start__date__lt=end,
+                order__deleted_at__isnull=True,
+            )
             .select_related("order", "vehicle", "crew", "contractor", "place", "assignee")
             .order_by("planned_start", "id")
         )
         unscheduled = (
-            Assignment.objects.filter(planned_start__isnull=True)
+            Assignment.objects.filter(planned_start__isnull=True, order__deleted_at__isnull=True)
             .exclude(status=Assignment.Status.CANCELLED)
             .select_related("order", "vehicle", "crew", "assignee")
             .order_by("-id")[:50]
@@ -2051,7 +2095,7 @@ class OrderChangeRequestView(APIView):
     def post(self, request, pk):
         order = order_or_404(request.user, pk)
         if not order_access(request.user, order)["request_change"]:
-            raise PermissionDenied("Правку по заказу агент отправляет запросом директору.")
+            raise PermissionDenied("Правку по заказу отправляют запросом директору.")
         text = str(request.data.get("text") or "").strip()
         if not text:
             return Response({"detail": "Напишите, что нужно поправить."}, status=400)
@@ -2084,6 +2128,48 @@ class OrderChangeRequestReadView(APIView):
             row.read_by = request.user
             row.read_at = timezone.now()
             row.save(update_fields=["state", "read_by", "read_at", "updated_at"])
+        return Response(order_detail_payload(request, order))
+
+
+class OrderReadyMarkView(APIView):
+    def post(self, request, pk):
+        order = order_or_404(request.user, pk)
+        if not order_access(request.user, order)["mark_ready"]:
+            raise PermissionDenied("Сборку и транспорт отмечает диспетчер.")
+        kind = str(request.data.get("kind") or "")
+        moment = timezone.now()
+        if kind == "assembled":
+            if order.assembled_at is None:
+                order.assembled_at = moment
+                order.save(update_fields=["assembled_at", "updated_at"])
+                notify(order.agent, order, f"{order.number}: заказ собран.")
+                log_change(
+                    actor=request.user,
+                    entity_type="order",
+                    entity_id=order.id,
+                    field="assembled_at",
+                    field_label="Заказ собран",
+                    old_value="",
+                    new_value="Заказ собран",
+                    order=order,
+                )
+        elif kind == "transport":
+            if order.transport_marked_at is None:
+                order.transport_marked_at = moment
+                order.save(update_fields=["transport_marked_at", "updated_at"])
+                notify(order.agent, order, f"{order.number}: транспорт назначен.")
+                log_change(
+                    actor=request.user,
+                    entity_type="order",
+                    entity_id=order.id,
+                    field="transport_marked_at",
+                    field_label="Транспорт назначен",
+                    old_value="",
+                    new_value="Транспорт назначен",
+                    order=order,
+                )
+        else:
+            return Response({"detail": "Укажите: заказ собран или транспорт назначен."}, status=400)
         return Response(order_detail_payload(request, order))
 
 
@@ -2344,7 +2430,12 @@ def _place_queryset(self):
     if query:
         queryset = queryset.filter(Q(name__icontains=query) | Q(address__icontains=query))
     user = self.request.user
-    broad = has(user, Cap.PLACES_READ) or has(user, Cap.LOGISTICS) or has(user, Cap.DIRECTORIES_WRITE)
+    broad = (
+        has(user, Cap.PLACES_READ)
+        or has(user, Cap.LOGISTICS)
+        or has(user, Cap.ORDER_INTAKE)
+        or has(user, Cap.DIRECTORIES_WRITE)
+    )
     if self.request.query_params.get("morgue") == "1" or not broad:
         queryset = queryset.filter(is_morgue=True)
     return queryset
@@ -2355,16 +2446,16 @@ VehicleViewSet = make_catalog(
     Vehicle,
     ["id", "name", "plate", "is_test"],
     ["name", "plate"],
-    (Cap.PLACES_READ, Cap.LOGISTICS, Cap.DIRECTORIES_WRITE),
+    (Cap.PLACES_READ, Cap.LOGISTICS, Cap.ORDER_INTAKE, Cap.DIRECTORIES_WRITE),
 )
 CrewViewSet = make_catalog(
-    Crew, CATALOG_FIELDS, ["name"], (Cap.PLACES_READ, Cap.LOGISTICS, Cap.DIRECTORIES_WRITE)
+    Crew, CATALOG_FIELDS, ["name"], (Cap.PLACES_READ, Cap.LOGISTICS, Cap.ORDER_INTAKE, Cap.DIRECTORIES_WRITE)
 )
 ContractorViewSet = make_catalog(
     Contractor,
     ["id", "name", "phone", "note", "is_test"],
     ["name", "phone"],
-    (Cap.PLACES_READ, Cap.LOGISTICS, Cap.DIRECTORIES_WRITE),
+    (Cap.PLACES_READ, Cap.LOGISTICS, Cap.ORDER_INTAKE, Cap.DIRECTORIES_WRITE),
 )
 class ProductCatalogPagination(PageNumberPagination):
     page_size = 1000

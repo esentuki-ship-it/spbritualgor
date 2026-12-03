@@ -230,7 +230,7 @@ function StaffOrderPage() {
   const order = useQuery<OrderDetail>(id ? `/api/orders/${id}/` : null)
   if (order.loading) return <Loading />
   if (order.error || !order.data) return <LoadError message={order.error || "Заказ не найден."} onRetry={() => void order.reload()} />
-  return <OrderEditor key={order.data.id} order={order.data} reload={() => void order.reload()} />
+  return <OrderEditor key={order.data.id} order={order.data} reload={() => void order.reload(true)} />
 }
 
 function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void }) {
@@ -272,6 +272,7 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
   const [firstContact, setFirstContact] = useState(order.first_contact ?? "")
   const [requestReason, setRequestReason] = useState("")
   const [annulReason, setAnnulReason] = useState(order.cancellation_reason ?? "")
+  const [changeText, setChangeText] = useState("")
   const [agentId, setAgentId] = useState(order.agent ? String(order.agent.id) : "")
   const [logisticianId, setLogisticianId] = useState(order.logistician ? String(order.logistician.id) : "")
   const [directionId, setDirectionId] = useState(order.direction ? String(order.direction.id) : "")
@@ -779,6 +780,69 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
       <FormError message={error} />
       <FormSaved message={saved} />
       <div className="flex flex-wrap gap-2">
+        {access.request_change ? (
+          <section className="w-full space-y-2 rounded-xl border border-line bg-card p-4">
+            <Field label="Запрос директору" hint="Состав и прочие правки заказа директор видит как уведомление.">
+              <Textarea value={changeText} onChange={(event) => setChangeText(event.target.value)} placeholder="Что изменить в заказе" />
+            </Field>
+            <Button
+              variant="outline"
+              disabled={pending || !changeText.trim()}
+              onClick={() => {
+                setError(null)
+                setPending(true)
+                void api(`/api/orders/${order.id}/change-request/`, { method: "POST", body: { text: changeText.trim() } })
+                  .then(() => {
+                    setChangeText("")
+                    setSaved("Запрос отправлен директору.")
+                    reload()
+                  })
+                  .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Запрос не отправлен."))
+                  .finally(() => setPending(false))
+              }}
+            >
+              Отправить запрос
+            </Button>
+          </section>
+        ) : null}
+        {access.mark_ready ? (
+          <>
+            <Button
+              variant="outline"
+              disabled={pending || Boolean(order.assembled_at)}
+              onClick={() => {
+                setError(null)
+                setPending(true)
+                void api(`/api/orders/${order.id}/ready/`, { method: "POST", body: { kind: "assembled" } })
+                  .then(() => {
+                    setSaved("Агенту отправлено: заказ собран.")
+                    reload()
+                  })
+                  .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Отметка не сохранена."))
+                  .finally(() => setPending(false))
+              }}
+            >
+              {order.assembled_at ? `Заказ собран · ${formatDateTime(order.assembled_at)}` : "Заказ собран"}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={pending || Boolean(order.transport_marked_at)}
+              onClick={() => {
+                setError(null)
+                setPending(true)
+                void api(`/api/orders/${order.id}/ready/`, { method: "POST", body: { kind: "transport" } })
+                  .then(() => {
+                    setSaved("Агенту отправлено: транспорт назначен.")
+                    reload()
+                  })
+                  .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Отметка не сохранена."))
+                  .finally(() => setPending(false))
+              }}
+            >
+              {order.transport_marked_at ? `Транспорт назначен · ${formatDateTime(order.transport_marked_at)}` : "Транспорт назначен"}
+            </Button>
+          </>
+        ) : null}
         {access.edit_summary ? (
           <Button disabled={pending} onClick={() => void save(false)}>
             {pending ? "Сохраняю…" : "Сохранить заказ"}
@@ -1038,6 +1102,9 @@ function LinesTab({
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted">Сумма позиции считается на сервере: количество × цена. Итог заказа — сумма позиций, включая катафалк.</p>
+      {!order.access.edit_lines && order.access.request_change ? (
+        <p className="text-sm text-muted">Состав заказа меняется запросом директору на вкладке «Сводка».</p>
+      ) : null}
       {order.lines.map((line) => (
         <div key={line.id} className="grid gap-2 rounded-lg border border-line bg-card p-3 md:grid-cols-[1.4fr_0.6fr_0.6fr_0.8fr]">
           <div>
@@ -1046,6 +1113,20 @@ function LinesTab({
               {line.quantity} {line.unit} × {formatMoney(line.price)} = {formatMoney(line.amount)}
             </p>
             <p className="text-sm text-muted">{line.contractor?.name || "Исполнитель не указан"}</p>
+            {line.delivery_label ? <p className="text-sm text-muted">Доставка: {line.delivery_label}</p> : null}
+            {order.access.edit_logistics ? (
+              <div className="mt-2 max-w-xs">
+                <ChoiceSelect
+                  value={line.delivery || ""}
+                  choices={meta?.line_deliveries ?? []}
+                  allowEmpty
+                  emptyLabel="Доставка не назначена"
+                  onChange={(delivery) =>
+                    void api(`/api/orders/${order.id}/lines/${line.id}/`, { method: "PATCH", body: { delivery } }).then(reload)
+                  }
+                />
+              </div>
+            ) : null}
           </div>
           {order.access.edit_lines ? (
             <ChoiceSelect

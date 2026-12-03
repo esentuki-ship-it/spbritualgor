@@ -160,6 +160,14 @@ _LOGISTICS_STAGES = frozenset(
 )
 
 
+def dispatch_desk(user):
+    return (
+        has(user, Cap.ORDER_INTAKE)
+        and has(user, Cap.ORDERS_ALL)
+        and not has_director_access(user)
+    )
+
+
 def logistics_desk(user):
     return (
         has(user, Cap.LOGISTICS)
@@ -270,6 +278,7 @@ def order_access(user, order):
     intake = see and has(user, Cap.ORDER_INTAKE) and not desk
     director_fill = see and has_director_access(user)
     logistics = see and has(user, Cap.LOGISTICS)
+    dispatch = see and dispatch_desk(user)
     money = sees_order_money(user, order)
     closed = order.stage in {Order.Stage.COMPLETED, Order.Stage.CANCELLED}
     return {
@@ -284,7 +293,8 @@ def order_access(user, order):
             and not has(user, Cap.APPEALS_ALL)
             and order.stage == Order.Stage.HANDED_TO_AGENT
         ),
-        "edit_logistics": logistics,
+        "edit_logistics": logistics or dispatch,
+        "mark_ready": dispatch,
         "edit_lines": write,
         "edit_contacts": write or intake or director_fill,
         "edit_deceased": write or intake or director_fill,
@@ -299,7 +309,7 @@ def order_access(user, order):
         "decide_approval": see and has(user, Cap.APPROVE),
         "handoff": logistics,
         "edit_documents": write and has(user, Cap.DOCUMENTS),
-        "request_change": desk and see and own and not closed,
+        "request_change": (desk and see and own and not closed) or (dispatch and see and not closed),
         "close_order": see and has(user, Cap.CLOSE_ORDER),
         "annul_order": see and has(user, Cap.ANNUL_ORDER),
         "delete_order": see and has(user, Cap.DELETE_ORDER),

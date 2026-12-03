@@ -1196,6 +1196,8 @@ class OrderSerializer(serializers.ModelSerializer):
             "lines_total",
             "phone_withheld",
             "will_call_at",
+            "assembled_at",
+            "transport_marked_at",
             "phone_hidden",
             "customer_contact_id",
             "new_customer_name",
@@ -1218,6 +1220,8 @@ class OrderSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             "number",
+            "assembled_at",
+            "transport_marked_at",
             "created_at",
             "updated_at",
             "approval_state",

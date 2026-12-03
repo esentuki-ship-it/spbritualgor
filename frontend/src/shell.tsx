@@ -63,13 +63,8 @@ const MENU: MenuLink[] = [
 const ROLE_MENU: Record<string, MenuId[]> = {
   dispatcher: [
     "summary",
-    "appeals",
-    "unassigned",
     "orders",
     "new-appeal",
-    "distribution",
-    "deals",
-    "calls",
     "messages",
     "contacts",
     "directories",
@@ -195,6 +190,7 @@ export function Shell() {
 
   const location = useLocation()
   const visibleLinks = menuFor(me)
+  const menuCounts = useQuery<Partial<Record<MenuId, number>>>(me && !agentOnly(me) ? "/api/menu-counts/" : null, 20000)
 
   useEffect(() => {
     if (!me) return
@@ -241,7 +237,12 @@ export function Shell() {
                   `rounded-lg px-3 py-2 text-sm ${menuActive(link, location.pathname, location.search) ? "bg-white/15 text-white" : "text-cream/80 hover:bg-white/10"}`
                 }
               >
-                {link.label}
+                <span className="flex items-center justify-between gap-2">
+                  <span>{link.label}</span>
+                  {menuCounts.data?.[link.id] ? (
+                    <span className="rounded-full bg-white/20 px-1.5 text-xs tabular-nums">{menuCounts.data[link.id]}</span>
+                  ) : null}
+                </span>
               </NavLink>
             ))}
           </nav>
@@ -277,6 +278,7 @@ export function Shell() {
                   }
                 >
                   {link.label}
+                  {menuCounts.data?.[link.id] ? ` ${menuCounts.data[link.id]}` : ""}
                 </NavLink>
               ))}
             </nav>

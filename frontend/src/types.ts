@@ -64,6 +64,7 @@ export type OrderAccess = {
   delete_order: boolean
   request_cancellation: boolean
   request_change: boolean
+  mark_ready: boolean
 }
 
 export type Meta = {
@@ -73,6 +74,7 @@ export type Meta = {
   order_stages: Choice[]
   settlement_statuses: Choice[]
   line_statuses: Choice[]
+  line_deliveries: Choice[]
   assignment_statuses: Choice[]
   payment_methods: Choice[]
   payment_confirms: Choice[]
@@ -389,6 +391,8 @@ export type OrderDetail = OrderListItem & {
   payment_made_label?: string | null
   related_order?: { id: number; number: string } | null
   belongings_delivery_at: string | null
+  assembled_at?: string | null
+  transport_marked_at?: string | null
   farewell_departure_at: string | null
   planned_place: NameRef | null
   planned_end: string | null
