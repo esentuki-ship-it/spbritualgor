@@ -1884,6 +1884,29 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(director_catalog.data["results"][0]["group_name"], "V-класс")
         self.assertEqual(director_catalog.data["results"][0]["image"], v_class.image)
         self.assertEqual(director_catalog.data["results"][0]["default_price"], "13000.00")
+        president = Product.objects.get(name="Венок «Президентский Ель»")
+        self.assertEqual(president.group.name, "V-класс")
+        self.assertEqual(president.image, "/catalog/venki/v-class-prezidentskiy-el.jpg")
+        self.assertEqual(
+            president.options["heights"],
+            [
+                {"name": "130 см", "price": "13000.00"},
+                {"name": "90 см", "price": "10000.00"},
+            ],
+        )
+        small = self.checkout_with_line(agent, {"product_id": president.id, "height": "90 см", "price": "1.00"})
+        self.assertEqual(small.status_code, 201, small.data)
+        self.assertEqual(small.data["lines"][0]["price"], "10000.00")
+        self.assertIn("90 см", small.data["lines"][0]["name"])
+        tall_v = self.checkout_with_line(agent, {"product_id": president.id, "height": "130 см", "price": "1.00"})
+        self.assertEqual(tall_v.status_code, 201, tall_v.data)
+        self.assertEqual(tall_v.data["lines"][0]["price"], "13000.00")
+        self.assertEqual(self.checkout_with_line(agent, {"product_id": president.id}).status_code, 400)
+        self.assertEqual(str(Product.objects.get(name="Венок «Сердце Ель классическое» 70 см").default_price), "8500.00")
+        self.assertEqual(str(Product.objects.get(name="Флоретка «София» 75 см").default_price), "5500.00")
+        self.assertEqual(str(Product.objects.get(name="Венок «Евро Ель мини» 50 см").default_price), "3500.00")
+        self.assertEqual(str(Product.objects.get(name="Корзина «София» большая").default_price), "9000.00")
+        self.assertEqual(Product.objects.filter(group__name="V-класс", is_hidden=False).count(), 9)
         author_wreaths = Product.objects.filter(group__name="Авторские венки", is_hidden=False)
         self.assertEqual(author_wreaths.count(), 15)
         self.assertEqual(
@@ -2069,7 +2092,7 @@ class RoleAccessTests(APITestCase):
         for section_id, section_prices in by_section.items():
             self.assertEqual(section_prices, sorted(section_prices, reverse=True), section_id)
         catalog_products = Product.objects.filter(section__isnull=False)
-        self.assertEqual(catalog_products.filter(is_hidden=False).count(), 379)
+        self.assertEqual(catalog_products.filter(is_hidden=False).count(), 387)
         self.assertEqual(
             set(catalog_products.filter(is_hidden=True).values_list("sku", flat=True)),
             {"УП-1", "Виэ-б/н"},
