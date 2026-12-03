@@ -1561,6 +1561,16 @@ class RoleAccessTests(APITestCase):
             [row["name"] for row in full_live_flowers["groups"]],
             ["Композиции из живых цветов", "Венки из живых цветов"],
         )
+        accessory_groups = [
+            "Таблички",
+            "Ленты",
+            "Изделия из мрамора",
+            "Аксессуары",
+            "Фоторамки",
+            "Прочее",
+        ]
+        full_accessories = next(row for row in full.data["results"] if row["name"] == "Аксессуары и фоторамки")
+        self.assertEqual([row["name"] for row in full_accessories["groups"]], accessory_groups)
         sections = agent.get("/api/directories/sections/?filled=1")
         self.assertEqual(sections.status_code, 200, sections.data)
         shown = [row["name"] for row in sections.data["results"]]
@@ -1571,6 +1581,7 @@ class RoleAccessTests(APITestCase):
             [row["name"] for row in empty["Венки из живых цветов"]],
             ["Композиции из живых цветов", "Венки из живых цветов"],
         )
+        self.assertEqual([row["name"] for row in empty["Аксессуары и фоторамки"]], accessory_groups)
         wreaths = next(row for row in sections.data["results"] if row["name"] == "Венки ритуальные")
         self.assertEqual(
             [row["name"] for row in wreaths["groups"]],
@@ -1685,12 +1696,29 @@ class RoleAccessTests(APITestCase):
         self.assertFalse(hidden_plaque.is_hidden)
         plaque = Product.objects.get(sku="K1-2ч")
         self.assertEqual(plaque.section.name, "Аксессуары и фоторамки")
-        self.assertIsNone(plaque.group_id)
+        self.assertEqual(plaque.group.name, "Таблички")
         self.assertEqual(plaque.name, "Комплект №1 черный (А4, 30*21 см)")
         self.assertEqual(str(plaque.default_price), "8200.00")
         plaques = Product.objects.filter(section__name="Аксессуары и фоторамки", is_hidden=False)
         self.assertEqual(plaques.count(), 82)
-        self.assertEqual(set(plaques.values_list("group_id", flat=True)), {None})
+        self.assertEqual(
+            {
+                name: plaques.filter(group__name=name).count()
+                for name in accessory_groups
+            },
+            {
+                "Таблички": 24,
+                "Ленты": 2,
+                "Изделия из мрамора": 38,
+                "Аксессуары": 13,
+                "Фоторамки": 3,
+                "Прочее": 2,
+            },
+        )
+        self.assertEqual(Product.objects.get(sku="ФПР-А4").group.name, "Фоторамки")
+        self.assertEqual(Product.objects.get(name="Дополнительная ретушь фото").group.name, "Прочее")
+        self.assertEqual(Product.objects.get(sku="Б-1").group.name, "Прочее")
+        self.assertEqual(Product.objects.get(sku="ВП-001").group.name, "Аксессуары")
         from decimal import Decimal
 
         from rest_framework.exceptions import ValidationError
@@ -1821,7 +1849,7 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(str(tricolor.default_price), "44000.00")
         ribbon = Product.objects.get(sku="ЛЗ")
         self.assertEqual(ribbon.section.name, "Аксессуары и фоторамки")
-        self.assertIsNone(ribbon.group_id)
+        self.assertEqual(ribbon.group.name, "Ленты")
         self.assertEqual(ribbon.name, "Лента на заказ 10 см (текст «золото»)")
         self.assertEqual(str(ribbon.default_price), "1500.00")
         self.assertEqual(len(ribbon.options["inscriptions"]), 58)
@@ -1835,6 +1863,7 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(statue.name, "Статуя")
         self.assertEqual(str(statue.default_price), "950000.00")
         self.assertEqual(statue.section.name, "Аксессуары и фоторамки")
+        self.assertEqual(statue.group.name, "Изделия из мрамора")
         lids = Product.objects.filter(group__name="Гробы двухкрышечные", is_hidden=False)
         self.assertEqual(lids.count(), 24)
         self.assertEqual(set(lids.values_list("section__name", flat=True)), {"Гробы"})
