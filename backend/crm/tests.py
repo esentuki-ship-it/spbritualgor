@@ -1682,6 +1682,9 @@ class RoleAccessTests(APITestCase):
         ]
         full_accessories = next(row for row in full.data["results"] if row["name"] == "Аксессуары и фоторамки")
         self.assertEqual([row["name"] for row in full_accessories["groups"]], accessory_groups)
+        clothing_groups = ["Мужская одежда", "Женская одежда", "Тапочки"]
+        full_clothing = next(row for row in full.data["results"] if row["name"] == "Одежда ритуальная")
+        self.assertEqual([row["name"] for row in full_clothing["groups"]], clothing_groups)
         sections = agent.get("/api/directories/sections/?filled=1")
         self.assertEqual(sections.status_code, 200, sections.data)
         shown = [row["name"] for row in sections.data["results"]]
@@ -1693,6 +1696,7 @@ class RoleAccessTests(APITestCase):
             ["Композиции из живых цветов", "Венки из живых цветов"],
         )
         self.assertEqual([row["name"] for row in empty["Аксессуары и фоторамки"]], accessory_groups)
+        self.assertEqual([row["name"] for row in empty["Одежда ритуальная"]], clothing_groups)
         wreaths = next(row for row in sections.data["results"] if row["name"] == "Венки ритуальные")
         self.assertEqual(
             [row["name"] for row in wreaths["groups"]],
@@ -1780,7 +1784,17 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(str(dress.default_price), "5500.00")
         visible = Product.objects.filter(section__name="Одежда ритуальная", is_hidden=False)
         self.assertEqual(visible.count(), 28)
-        self.assertEqual(set(visible.values_list("group_id", flat=True)), {None})
+        self.assertEqual(
+            {
+                name: visible.filter(group__name=name).count()
+                for name in clothing_groups
+            },
+            {"Мужская одежда": 11, "Женская одежда": 14, "Тапочки": 3},
+        )
+        self.assertFalse(visible.filter(group__isnull=True).exists())
+        self.assertEqual(Product.objects.get(sku="о-018").group.name, "Тапочки")
+        self.assertEqual(Product.objects.get(sku="о-004").group.name, "Женская одежда")
+        self.assertEqual(Product.objects.get(sku="О-006").group.name, "Мужская одежда")
         hidden_cross = Product.objects.get(sku="КДС-02")
         self.assertFalse(hidden_cross.is_hidden)
         grave = Product.objects.get(sku="КДС-17")
