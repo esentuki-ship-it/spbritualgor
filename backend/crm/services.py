@@ -259,7 +259,8 @@ def find_overlaps(vehicle_id, crew_id, start, end, exclude_id=None):
     if not start or not end or end <= start:
         return []
     queryset = (
-        Assignment.objects.exclude(status=Assignment.Status.CANCELLED)
+        Assignment.objects.filter(order__deleted_at__isnull=True)
+        .exclude(status=Assignment.Status.CANCELLED)
         .filter(
             planned_start__isnull=False,
             planned_end__isnull=False,
@@ -282,7 +283,8 @@ def find_overlaps(vehicle_id, crew_id, start, end, exclude_id=None):
 
 def count_conflicting_assignments():
     rows = list(
-        Assignment.objects.exclude(status=Assignment.Status.CANCELLED)
+        Assignment.objects.filter(order__deleted_at__isnull=True)
+        .exclude(status=Assignment.Status.CANCELLED)
         .exclude(planned_start=None)
         .exclude(planned_end=None)
         .only("id", "vehicle_id", "crew_id", "planned_start", "planned_end", "status")
@@ -360,6 +362,60 @@ def refresh_settlement(order, actor=None):
             order=order,
         )
     advance_paid_stage(order, actor)
+
+
+def mark_order_paid(order, actor):
+    from decimal import Decimal
+
+    from .models import Payment
+
+    total = sum((line.amount for line in order.lines.all()), Decimal("0"))
+    paid = sum(
+        (payment.amount for payment in order.payments.all() if not payment.awaiting_provider),
+        Decimal("0"),
+    )
+    remainder = total - paid
+    if order.settlement_status == Order.Settlement.SETTLED and remainder <= 0:
+        return order
+    if remainder > 0:
+        methods = {
+            Order.PayWhen.CASH: Payment.Method.CASH,
+            Order.PayWhen.CARD: Payment.Method.CARD,
+            Order.PayWhen.ONLINE: Payment.Method.LINK,
+            Order.PayWhen.SBP: Payment.Method.TRANSFER,
+        }
+        Payment.objects.create(
+            order=order,
+            amount=remainder,
+            paid_on=timezone.localdate(),
+            method=methods.get(order.pay_when, Payment.Method.OTHER),
+            confirm_status=Payment.Confirm.CONFIRMED,
+            note="Директор отметил: оплачено",
+            reconciled=True,
+            reconciled_at=timezone.now(),
+            reconciled_by=actor,
+            created_by=actor,
+            confirmed_by=actor,
+        )
+        refresh_settlement(order, actor=actor)
+    else:
+        old = order.get_settlement_status_display()
+        order.settlement_status = Order.Settlement.SETTLED
+        order.save(update_fields=["settlement_status", "updated_at"])
+        log_change(
+            actor=actor,
+            entity_type="order",
+            entity_id=order.id,
+            field="settlement_status",
+            field_label="Оплата заказа",
+            old_value=old,
+            new_value=order.get_settlement_status_display(),
+            appeal=order.appeal,
+            order=order,
+        )
+    order.refresh_from_db()
+    notify(order.agent, order, f"{order.number}: заказ оплачен.")
+    return order
 
 
 def withhold_customer_phone(actor, *, appeal=None, order=None):

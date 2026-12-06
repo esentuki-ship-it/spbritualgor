@@ -326,6 +326,8 @@ class ContactSerializer(serializers.ModelSerializer):
             return []
         rows = []
         for link in obj.order_links.select_related("order"):
+            if link.order.deleted_at is not None:
+                continue
             rows.append(
                 {
                     "id": link.order_id,
@@ -1255,8 +1257,14 @@ class OrderSerializer(serializers.ModelSerializer):
     def get_related_order(self, obj):
         if not obj.related_order_id:
             return None
-        number = Order.objects.filter(pk=obj.related_order_id).values_list("number", flat=True).first()
-        return {"id": obj.related_order_id, "number": number or ""}
+        number = (
+            Order.objects.filter(pk=obj.related_order_id, deleted_at__isnull=True)
+            .values_list("number", flat=True)
+            .first()
+        )
+        if not number:
+            return None
+        return {"id": obj.related_order_id, "number": number}
 
     def get_customer_name(self, obj):
         for link in obj.order_contacts.all():

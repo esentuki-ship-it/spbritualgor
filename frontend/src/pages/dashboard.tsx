@@ -7,7 +7,7 @@ import { Button } from "../components/ui/button.tsx"
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card.tsx"
 import { Input } from "../components/ui/input.tsx"
 import { formatDateTime, formatMoney } from "../format.ts"
-import { agentOnly, can, menuFor, useMe } from "../shell.tsx"
+import { agentOnly, can, hasDirectorAccess, menuFor, useMe } from "../shell.tsx"
 import type { AutomationSetting, Dashboard } from "../types.ts"
 
 export function DashboardPage() {
@@ -24,13 +24,15 @@ export function DashboardPage() {
     <div className="space-y-6">
       <PageHeader
         eyebrow="Сейчас"
-        title="Сводка"
+        title={hasDirectorAccess(me) ? "Отчёт" : "Сводка"}
         text={
-          agentOnly(me)
-            ? "В меню агента: свои сделки, каталог и свои заказы."
-            : can(me, "appeals_all")
-              ? "Список обращений обновляется сам. Суммы видны только тем, у кого есть финансы."
-              : "Сводка по доступным вам записям."
+          hasDirectorAccess(me)
+            ? "Все разделы кабинета на одной странице. Цвет показывает, где есть ожидание."
+            : agentOnly(me)
+              ? "В меню агента: свои сделки, каталог и свои заказы."
+              : can(me, "appeals_all")
+                ? "Список обращений обновляется сам. Суммы видны только тем, у кого есть финансы."
+                : "Сводка по доступным вам записям."
         }
         action={
           menuFor(me).some((item) => item.id === "new-appeal") ? (
@@ -40,6 +42,8 @@ export function DashboardPage() {
           ) : null
         }
       />
+      {hasDirectorAccess(me) ? <DirectorBoard data={data} /> : null}
+      {hasDirectorAccess(me) ? null : (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {data.appeals ? <Metric label="Новые обращения" value={data.appeals.new} to="/appeals?status=new" /> : null}
         {data.appeals && can(me, "appeals_all") ? (
@@ -48,7 +52,8 @@ export function DashboardPage() {
         <Metric label="Открытые задачи" value={data.tasks_open} hint={data.tasks_overdue ? `Просрочено: ${data.tasks_overdue}` : "Просроченных нет"} />
         {data.overlap_count !== null ? <Metric label="Пересечения в расписании" value={data.overlap_count} to="/logistics" /> : null}
       </div>
-      {data.sources.length ? (
+      )}
+      {!hasDirectorAccess(me) && data.sources.length ? (
         <Card>
           <CardHeader>
             <CardTitle>Источники, в том числе сайты</CardTitle>
@@ -63,6 +68,7 @@ export function DashboardPage() {
           </CardContent>
         </Card>
       ) : null}
+      {hasDirectorAccess(me) ? null : (
       <div className="grid gap-4 lg:grid-cols-[1.3fr_0.7fr]">
         {data.orders_by_stage.length ? (
           <Card>
@@ -97,6 +103,7 @@ export function DashboardPage() {
           </Card>
         ) : null}
       </div>
+      )}
       {data.change_requests?.length ? (
         <Card>
           <CardHeader>
@@ -188,6 +195,71 @@ export function DashboardPage() {
         ) : null}
       </div>
     </div>
+  )
+}
+
+const STAGE_TONE: Record<string, string> = {
+  created: "bg-[#e7e5e4]",
+  handed_to_agent: "bg-[#dbeafe]",
+  in_work: "bg-[#f8f1df]",
+  paid: "bg-[#d1fae5]",
+  handed_to_contractors: "bg-[#ede9fe]",
+  supplied: "bg-[#cffafe]",
+  completed: "bg-[#e7f0eb]",
+  cancelled: "bg-[#f8ebe6]",
+}
+
+function DirectorBoard({ data }: { data: Dashboard }) {
+  const orderCount = data.orders_by_stage.reduce((sum, item) => sum + item.count, 0)
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <Tile tone="bg-[#dbeafe]" title="Обращения" to="/appeals" value={data.appeals?.new ?? 0} hint="новые" />
+      <Tile tone="bg-[#fde68a]" title="Без агента" to="/appeals?unassigned=1" value={data.appeals?.unassigned ?? 0} hint="ждут назначения" />
+      <Tile tone="bg-[#e0e7ff]" title="В работе" to="/appeals?status=in_progress" value={data.appeals?.in_progress ?? 0} hint="обращения" />
+      <Tile tone="bg-[#ffedd5]" title="Задачи" to="/" value={data.tasks_open} hint={data.tasks_overdue ? `просрочено ${data.tasks_overdue}` : "открытые"} />
+      <Tile tone="bg-[#f8f1df]" title="Заказы" to="/orders" value={orderCount} hint="все этапы" />
+      <Tile tone="bg-[#d1fae5]" title="Оплачено" to="/cash" value={data.totals?.paid ?? "0"} hint={data.totals ? `остаток ${data.totals.remainder}` : "суммы скрыты"} />
+      <Tile tone="bg-[#cffafe]" title="Логистика" to="/logistics" value={data.overlap_count ?? data.assignments_today.length} hint={data.overlap_count ? "пересечения" : "заданий сегодня"} />
+      <Tile tone="bg-[#f8ebe6]" title="Аннуляции" to="/orders?stage=cancelled" value={data.cancellation_requests.length} hint="ждут решения" />
+      <Tile tone="bg-[#ede9fe]" title="Правки" to="/orders" value={data.change_requests.length} hint="запросы директору" />
+      <Tile tone="bg-[#fce7f3]" title="Источники" to="/appeals" value={data.sources.length} hint="сайты и каналы" />
+      <Tile tone="bg-[#fbcfe8]" title="Сделки" to="/deals" value="воронка" hint="передача агенту" />
+      <Tile tone="bg-[#e7f0eb]" title="Каталог" to="/catalog" value="товары" hint="разделы и цены" />
+      <Tile tone="bg-[#f6f1e8]" title="Справочники" to="/directories" value="база" hint="места, бригады, подрядчики" />
+      <div className="rounded-xl bg-white p-3 sm:col-span-2 xl:col-span-4">
+        <p className="mb-2 text-sm text-muted">Заказы по этапам</p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {data.orders_by_stage.map((item) => (
+            <Link key={item.value} to={`/orders?stage=${item.value}`} className={`rounded-lg px-3 py-2 ${STAGE_TONE[item.value] ?? "bg-paper"}`}>
+              <p className="text-2xl">{item.count}</p>
+              <p className="text-sm">{item.label}</p>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Tile({
+  tone,
+  title,
+  to,
+  value,
+  hint,
+}: {
+  tone: string
+  title: string
+  to: string
+  value: number | string
+  hint: string
+}) {
+  return (
+    <Link to={to} className={`block rounded-xl px-4 py-4 ${tone}`}>
+      <p className="text-sm">{title}</p>
+      <p className="text-3xl">{value}</p>
+      <p className="text-xs text-muted">{hint}</p>
+    </Link>
   )
 }
 

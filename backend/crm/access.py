@@ -402,7 +402,7 @@ def visible_deals(user):
 
 
 def visible_tasks(user):
-    queryset = StaffTask.objects.all()
+    queryset = StaffTask.objects.exclude(order__deleted_at__isnull=False)
     if has(user, Cap.SETTINGS) or (has(user, Cap.TASKS_READ) and has(user, Cap.ORDERS_ALL)):
         return queryset
     if has(user, Cap.TASKS_CALLBACK) and has(user, Cap.APPEALS_ALL):

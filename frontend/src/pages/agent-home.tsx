@@ -1684,7 +1684,11 @@ export function AgentOrderPage() {
               <h2 className="text-xl">{card.customer_name || "Заказчик не указан"}</h2>
               <p className="text-[#8a8a8a]">Усопший: {card.deceased?.full_name || card.deceased_name || "не указан"}</p>
             </div>
-            <span className="rounded-md border border-[#d7d7d7] px-2.5 py-1 text-xs">{card.stage_label}</span>
+            <span
+              className={`rounded-md px-2.5 py-1 text-xs ${card.stage === "completed" ? "bg-[#3aaa6a] text-white" : "border border-[#d7d7d7]"}`}
+            >
+              {card.stage === "completed" ? "Заказ выполнен" : card.stage_label}
+            </span>
           </div>
           <div className="mt-3 space-y-1">
             <p>Телефон: {card.phone_hidden ? "номер скрыт, его оставил диспетчер" : card.customer_phone || "не указан"}</p>
@@ -1718,7 +1722,10 @@ export function AgentOrderPage() {
             <p>Доставка принадлежностей: {formatDateTime(card.belongings_delivery_at)}</p>
             <p>Отъезд на прощание: {formatDateTime(card.farewell_departure_at)}</p>
             <p>Тип оплаты: {card.pay_coverage_label || "не указан"}</p>
-            <p>Оплата: {card.pay_when_label ? `${card.pay_when_label}, ` : ""}{card.payment_made_label || card.settlement_label || "Не оплачено"}</p>
+            <p>
+              Оплата: {card.pay_when_label ? `${card.pay_when_label}, ` : ""}
+              {card.settlement_status === "settled" ? "Оплачено" : card.payment_made_label || card.settlement_label || "Не оплачено"}
+            </p>
             {card.totals ? (
               <>
                 <p>Сумма: {formatMoney(card.totals.lines_total)} ₽</p>

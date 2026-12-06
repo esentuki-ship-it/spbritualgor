@@ -1,4 +1,4 @@
-const CACHE = "ritual-shell-v3"
+const CACHE = "ritual-shell-v4"
 
 self.addEventListener("install", () => {
   self.skipWaiting()
@@ -13,25 +13,20 @@ self.addEventListener("activate", (event) => {
   )
 })
 
-function fromNetwork(request) {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 12000)
-  return fetch(request, { signal: controller.signal }).finally(() => clearTimeout(timer))
-}
-
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url)
   if (url.origin !== self.location.origin || event.request.method !== "GET") return
   if (event.request.mode === "navigate" || url.pathname.startsWith("/api/") || !url.pathname.startsWith("/assets/")) return
   event.respondWith(
-    fromNetwork(event.request)
-      .then((response) => {
+    caches.match(event.request).then((cached) => {
+      if (cached) return cached
+      return fetch(event.request).then((response) => {
         if (response.ok) {
           const copy = response.clone()
           caches.open(CACHE).then((cache) => cache.put(event.request, copy)).catch(() => undefined)
         }
         return response
       })
-      .catch(async () => (await caches.match(event.request)) || new Response("", { status: 504 })),
+    }),
   )
 })

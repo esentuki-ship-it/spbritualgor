@@ -364,7 +364,7 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
     try {
       await api(`/api/orders/${order.id}/close/`, { method: "POST", body: {} })
       setCloseOpen(false)
-      setSaved("Заказ закрыт.")
+      setSaved("Агенту отправлено: заказ выполнен.")
       reload()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Заказ не закрыт.")
@@ -624,7 +624,8 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
                 <p>Сумма по каталогу: {formatMoney(order.totals.lines_total)}</p>
                 <p>Оплачено: {formatMoney(order.totals.paid)}</p>
                 <p>Остаток: {formatMoney(order.totals.remainder)}</p>
-                <p>{order.settlement_label || "Не оплачено"}</p>
+                <p>{order.settlement_status === "settled" ? "Оплачено" : order.settlement_label || "Не оплачено"}</p>
+                {order.stage === "completed" ? <p>Заказ выполнен</p> : null}
               </div>
             ) : null}
             <Field label="Первое общение" hint="Что сказал заказчик при первом разговоре.">
@@ -645,8 +646,8 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
               </select>
             </Field>
             {access.see_settlement ? (
-              <Field label="Оплата произведена" hint="Считается по составу и платежам. Из статуса «В работе» частичная или полная оплата переводит заказ в «Оплачен».">
-                <p className="text-sm">{order.payment_made_label || order.settlement_label || "Не оплачено"}</p>
+              <Field label="Статус оплаты" hint="Считается по составу и платежам. Кнопка «Оплачено» отмечает остаток и пишет агенту.">
+                <p className="text-sm">{order.settlement_status === "settled" ? "Оплачено" : order.payment_made_label || "Не оплачено"}</p>
               </Field>
             ) : null}
             <Field label="Агент">
@@ -850,8 +851,33 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
         ) : (
           <p className="text-sm text-muted">Для этой роли карточка открыта для просмотра.</p>
         )}
-        {access.close_order && order.stage !== "completed" ? (
+        {access.close_order && order.stage !== "cancelled" ? (
+          <Button
+            variant="outline"
+            disabled={pending || order.settlement_status === "settled"}
+            onClick={() => {
+              if (order.settlement_status === "settled") return
+              setError(null)
+              setPending(true)
+              void api(`/api/orders/${order.id}/paid/`, { method: "POST", body: {} })
+                .then(() => {
+                  setSaved("Агенту отправлено: заказ оплачен.")
+                  reload()
+                })
+                .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Оплата не отмечена."))
+                .finally(() => setPending(false))
+            }}
+          >
+            {order.settlement_status === "settled" ? "Оплачено" : "Оплачено"}
+          </Button>
+        ) : null}
+        {access.close_order && order.stage !== "completed" && order.stage !== "cancelled" ? (
           <Button variant="outline" disabled={pending} onClick={() => setCloseOpen(true)}>
+            Заказ выполнен
+          </Button>
+        ) : null}
+        {access.close_order && order.stage === "completed" ? (
+          <Button variant="outline" disabled>
             Заказ выполнен
           </Button>
         ) : null}
@@ -894,7 +920,7 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
                 {item.work_type} · {item.status_label}
               </p>
             ))}
-            <Button disabled={pending} onClick={() => void (access.edit_summary ? save(true) : closeOrder())}>
+            <Button disabled={pending} onClick={() => void closeOrder()}>
               Всё равно закрыть
             </Button>
           </div>

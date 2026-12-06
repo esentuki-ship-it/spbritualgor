@@ -926,6 +926,90 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(director.get(f"/api/orders/{self.foreign.id}/").status_code, 404)
         self.assertEqual(agent.get(f"/api/orders/{self.foreign.id}/").status_code, 404)
 
+    def test_deleted_order_leaves_every_section_and_cancellation_notices(self):
+        from .models import Contact, Notification, OrderContact, OrderLine, StaffTask
+
+        OrderLine.objects.create(order=self.foreign, name="ТЕСТ Позиция", quantity=1, price="500.00")
+        contact = Contact.objects.create(full_name="ТЕСТ Заказчик удаления", phone="+7 000 777-00-09", is_test=True)
+        OrderContact.objects.create(order=self.foreign, contact=contact, role=OrderContact.Role.CUSTOMER)
+        StaffTask.objects.create(title="ТЕСТ Задача удалённого заказа", order=self.foreign, assignee=self.director, is_test=True)
+        agent = self.as_user(self.agent)
+        asked = agent.post(
+            f"/api/orders/{self.foreign.id}/cancellation-request/",
+            {"reason": "ТЕСТ. Удалить вместе с уведомлением"},
+            format="json",
+        )
+        self.assertEqual(asked.status_code, 404)
+        asked = self.as_user(self.dispatcher).post(
+            f"/api/orders/{self.foreign.id}/cancellation-request/",
+            {"reason": "ТЕСТ. Удалить вместе с уведомлением"},
+            format="json",
+        )
+        self.assertEqual(asked.status_code, 200, asked.data)
+        director = self.as_user(self.director)
+        self.assertTrue(
+            Notification.objects.filter(user=self.director, order=self.foreign, text__contains="аннуляцию").exists()
+        )
+        removed = director.delete(f"/api/orders/{self.foreign.id}/")
+        self.assertEqual(removed.status_code, 204)
+        self.assertFalse(Notification.objects.filter(order=self.foreign).exists())
+        notes = director.get("/api/notifications/")
+        self.assertEqual(notes.status_code, 200, notes.data)
+        self.assertFalse(any(item["order_id"] == self.foreign.id for item in notes.data["items"]))
+        self.assertFalse(any("аннул" in item["text"].lower() for item in notes.data["items"]))
+        board = director.get("/api/dashboard/")
+        self.assertEqual(board.status_code, 200, board.data)
+        self.assertFalse(any(item["id"] == self.foreign.id for item in board.data["cancellation_requests"]))
+        self.assertNotIn(self.foreign.id, {row["id"] for row in director.get("/api/orders/").data["results"]})
+        self.assertEqual(director.get(f"/api/orders/{self.foreign.id}/").status_code, 404)
+        card = director.get(f"/api/contacts/{contact.id}/")
+        self.assertEqual(card.status_code, 200, card.data)
+        self.assertNotIn(self.foreign.id, {row["id"] for row in card.data["linked_orders"]})
+        tasks = director.get("/api/tasks/")
+        self.assertNotIn(self.foreign.id, {row["order"] for row in tasks.data["results"] if row.get("order")})
+        logistics = self.as_user(self.admin).get("/api/logistics/")
+        self.assertNotIn(self.foreign.id, {row["id"] for row in logistics.data["desk"]["new_orders"]})
+        self.assertEqual(self.as_user(self.agent).get(f"/api/orders/{self.foreign.id}/").status_code, 404)
+
+    def test_director_paid_and_completed_reach_the_agent(self):
+        from .models import Notification, OrderLine, Payment
+
+        OrderLine.objects.create(order=self.own, name="ТЕСТ Венок", quantity=1, price="1000.00")
+        agent = self.as_user(self.agent)
+        director = self.as_user(self.director)
+        self.assertEqual(agent.post(f"/api/orders/{self.own.id}/paid/", {}, format="json").status_code, 403)
+        self.assertEqual(
+            self.as_user(self.dispatcher).post(f"/api/orders/{self.own.id}/paid/", {}, format="json").status_code,
+            403,
+        )
+        self.assertEqual(self.as_user(self.admin).post(f"/api/orders/{self.own.id}/close/").status_code, 403)
+        paid = director.post(f"/api/orders/{self.own.id}/paid/", {}, format="json")
+        self.assertEqual(paid.status_code, 200, paid.data)
+        self.assertEqual(paid.data["settlement_status"], Order.Settlement.SETTLED)
+        self.assertEqual(paid.data["settlement_label"], "Оплачено")
+        self.assertEqual(Payment.objects.filter(order=self.own).count(), 1)
+        self.assertTrue(Notification.objects.filter(user=self.agent, order=self.own, text__contains="оплачен").exists())
+        again = director.post(f"/api/orders/{self.own.id}/paid/", {}, format="json")
+        self.assertEqual(again.status_code, 200, again.data)
+        self.assertEqual(Payment.objects.filter(order=self.own).count(), 1)
+        self.assertEqual(
+            Notification.objects.filter(user=self.agent, order=self.own, text__contains="оплачен").count(),
+            1,
+        )
+        seen = agent.get(f"/api/orders/{self.own.id}/")
+        self.assertEqual(seen.status_code, 200, seen.data)
+        self.assertEqual(seen.data["settlement_status"], Order.Settlement.SETTLED)
+        closed = director.post(f"/api/orders/{self.own.id}/close/")
+        self.assertEqual(closed.status_code, 200, closed.data)
+        self.assertEqual(closed.data["stage"], Order.Stage.COMPLETED)
+        self.assertTrue(Notification.objects.filter(user=self.agent, order=self.own, text__contains="выполнен").exists())
+        repeat = director.post(f"/api/orders/{self.own.id}/close/")
+        self.assertEqual(repeat.status_code, 200, repeat.data)
+        self.assertEqual(
+            Notification.objects.filter(user=self.agent, order=self.own, text__contains="выполнен").count(),
+            1,
+        )
+
     def test_new_lead_opens_deal_and_ten_minute_callback(self):
         source = AppealSource.objects.create(name="ТЕСТ Сайт сделки", is_test=True)
         Funnel.objects.create(name="ТЕСТ Воронка сайта сделки", source=source, is_test=True)
@@ -1635,8 +1719,12 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(moved.status_code, 200, moved.data)
         self.assertEqual(moved.data["agent"]["id"], self.other.id)
         self.assertTrue(moved.data["phone_withheld"])
-        comment = director.patch(f"/api/orders/{self.own.id}/", {"comment": "ТЕСТ. Директор не правит карточку"}, format="json")
-        self.assertEqual(comment.status_code, 403)
+        comment = director.patch(f"/api/orders/{self.own.id}/", {"comment": "ТЕСТ. Директор правит карточку"}, format="json")
+        self.assertEqual(comment.status_code, 200, comment.data)
+        self.assertEqual(comment.data["comment"], "ТЕСТ. Директор правит карточку")
+        blocked_stage = director.patch(f"/api/orders/{self.own.id}/", {"stage": "completed"}, format="json")
+        self.assertEqual(blocked_stage.status_code, 403)
+        self.assertIn("Заказ выполнен", blocked_stage.data["detail"])
         dispatcher = self.as_user(self.dispatcher)
         back = dispatcher.patch(f"/api/orders/{self.own.id}/", {"agent_id": self.agent.id}, format="json")
         self.assertEqual(back.status_code, 200, back.data)

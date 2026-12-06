@@ -132,6 +132,7 @@ from .services import (
     order_stage_label,
     record_contractor_decision,
     remind_unconfirmed_contractors,
+    mark_order_paid,
     refresh_settlement,
     submit_agent_checkout,
     source_named,
@@ -469,14 +470,21 @@ class DashboardView(APIView):
             for line in OrderLine.objects.filter(order__deleted_at__isnull=True):
                 lines_total += line.amount
             paid = (
-                Payment.objects.filter(awaiting_provider=False).aggregate(total=Sum("amount"))["total"]
+                Payment.objects.filter(awaiting_provider=False, order__deleted_at__isnull=True).aggregate(
+                    total=Sum("amount")
+                )["total"]
                 or Decimal("0")
             )
-            cash_open = Payment.objects.filter(method=Payment.Method.CASH, reconciled=False)
+            cash_open = Payment.objects.filter(
+                method=Payment.Method.CASH,
+                reconciled=False,
+                order__deleted_at__isnull=True,
+            )
             bank_open = Payment.objects.filter(
                 method__in=Payment.CASHLESS,
                 awaiting_provider=False,
                 reconciled=False,
+                order__deleted_at__isnull=True,
             )
             payload["totals"] = {
                 "lines_total": format_money(lines_total),
@@ -486,7 +494,10 @@ class DashboardView(APIView):
                 "unreconciled_cash_count": cash_open.count(),
                 "unreconciled_cashless": format_money(bank_open.aggregate(total=Sum("amount"))["total"] or Decimal("0")),
                 "unreconciled_cashless_count": bank_open.count(),
-                "awaiting_provider_count": Payment.objects.filter(awaiting_provider=True).count(),
+                "awaiting_provider_count": Payment.objects.filter(
+                    awaiting_provider=True,
+                    order__deleted_at__isnull=True,
+                ).count(),
             }
         else:
             payload["totals"] = None
@@ -681,7 +692,9 @@ class AutomationView(APIView):
 
 class HistoryView(APIView):
     def get(self, request):
-        queryset = HistoryEntry.objects.select_related("actor", "appeal", "order", "order__appeal")
+        queryset = HistoryEntry.objects.select_related("actor", "appeal", "order", "order__appeal").exclude(
+            order__deleted_at__isnull=False
+        )
         order_id = request.query_params.get("order")
         appeal_id = request.query_params.get("appeal")
         if order_id:
@@ -1009,6 +1022,7 @@ class OrderViewSet(IdempotentCreateMixin, viewsets.ModelViewSet):
         instance.deleted_at = timezone.now()
         instance.deleted_by = self.request.user
         instance.save(update_fields=["deleted_at", "deleted_by", "updated_at"])
+        Notification.objects.filter(order=instance).delete()
         log_change(
             actor=self.request.user,
             entity_type="order",
@@ -1071,13 +1085,15 @@ class OrderViewSet(IdempotentCreateMixin, viewsets.ModelViewSet):
             has(user, Cap.LOGISTICS) or has(user, Cap.ORDERS_ALL)
         ):
             raise PermissionDenied("Передачу подрядчикам отмечает администратор-логист.")
-        if attrs.get("stage") == Order.Stage.COMPLETED and order.stage != Order.Stage.COMPLETED:
-            if not access["close_order"]:
-                raise PermissionDenied("Выполненным заказ отмечает директор.")
+        completing = attrs.get("stage") == Order.Stage.COMPLETED and order.stage != Order.Stage.COMPLETED
+        if completing and not access["close_order"]:
+            raise PermissionDenied("Выполненным заказ отмечает директор.")
         previous_agent_id = order.agent_id
         if not access["see_money"] and "agreed_cost" in attrs and attrs["agreed_cost"] != order.agreed_cost:
             raise PermissionDenied("Стоимость заказа вам недоступна.")
         order = serializer.save()
+        if completing:
+            notify(order.agent, order, f"{order.number}: заказ выполнен.")
         if order.agent_id != previous_agent_id:
             bind_order_agent(order, previous_agent_id, user)
         withhold_customer_phone(user, order=order, appeal=order.appeal)
@@ -2000,6 +2016,7 @@ class OrderCloseView(APIView):
                 appeal=order.appeal,
                 order=order,
             )
+            notify(order.agent, order, f"{order.number}: заказ выполнен.")
         detail = Order.objects.prefetch_related(
             "order_contacts__contact",
             "lines",
@@ -2341,10 +2358,25 @@ class PaymentProviderCallbackView(APIView):
         return Response({"ok": True, "payment_id": payment.id})
 
 
+def visible_notifications(user):
+    return Notification.objects.filter(user=user).exclude(order__deleted_at__isnull=False)
+
+
+class OrderPaidView(APIView):
+    def post(self, request, pk):
+        order = order_or_404(request.user, pk)
+        if not order_access(request.user, order)["close_order"]:
+            raise PermissionDenied("Оплату отмечает директор.")
+        if order.stage == Order.Stage.CANCELLED:
+            return Response({"detail": "Аннулированный заказ не отмечается оплаченным."}, status=400)
+        mark_order_paid(order, request.user)
+        return Response(order_detail_payload(request, order))
+
+
 class NotificationListView(APIView):
     def get(self, request):
-        rows = Notification.objects.filter(user=request.user).select_related("order")[:40]
-        unread = Notification.objects.filter(user=request.user, read_at__isnull=True).count()
+        rows = visible_notifications(request.user).select_related("order")[:40]
+        unread = visible_notifications(request.user).filter(read_at__isnull=True).count()
         return Response(
             {
                 "unread": unread,
@@ -2363,7 +2395,7 @@ class NotificationListView(APIView):
         )
 
     def post(self, request):
-        Notification.objects.filter(user=request.user, read_at__isnull=True).update(read_at=timezone.now())
+        visible_notifications(request.user).filter(read_at__isnull=True).update(read_at=timezone.now())
         return Response({"ok": True})
 
 
