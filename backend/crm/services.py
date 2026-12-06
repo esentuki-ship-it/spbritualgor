@@ -2017,6 +2017,145 @@ def accept_appeal(appeal, actor):
     return appeal
 
 
+def tenure_label(user):
+    start = getattr(user, "date_joined", None)
+    if start is None:
+        return "нет даты"
+    days = max((timezone.now() - start).days, 0)
+    years, rest = divmod(days, 365)
+    months = rest // 30
+    parts = []
+    if years:
+        parts.append(f"{years} г.")
+    parts.append(f"{months} мес.")
+    return " ".join(parts)
+
+
+def _order_total(order):
+    return sum((line.amount for line in order.lines.all()), Decimal("0"))
+
+
+def director_desk():
+    from django.contrib.auth import get_user_model
+
+    from .models import StaffRole
+
+    tones = {
+        Order.Stage.CANCELLED: "red",
+        Order.Stage.CREATED: "yellow",
+        Order.Stage.HANDED_TO_AGENT: "green",
+        Order.Stage.IN_WORK: "green",
+        Order.Stage.PAID: "dark",
+        Order.Stage.HANDED_TO_CONTRACTORS: "dark",
+        Order.Stage.SUPPLIED: "dark",
+        Order.Stage.COMPLETED: "gray",
+    }
+    orders = (
+        Order.objects.filter(deleted_at__isnull=True)
+        .select_related("agent", "appeal__dispatcher", "planned_place", "accepted_by")
+        .prefetch_related("lines")
+        .order_by("-created_at")[:40]
+    )
+    desk_orders = []
+    for order in orders:
+        address = order.client_address.strip()
+        if not address and order.planned_place_id:
+            address = order.planned_place.name
+        if not address:
+            address = order.route.strip() or "н/д"
+        dispatcher = None
+        if order.appeal_id and order.appeal.dispatcher_id:
+            dispatcher = order.appeal.dispatcher
+        elif order.accepted_by_id:
+            dispatcher = order.accepted_by
+        desk_orders.append(
+            {
+                "id": order.id,
+                "number": order.number,
+                "created_at": order.created_at,
+                "address": address,
+                "stage": order.stage,
+                "stage_label": order_stage_label(order),
+                "tone": tones.get(order.stage, "yellow"),
+                "agent_name": display_user(order.agent) if order.agent_id else "не назначен",
+                "dispatcher_name": display_user(dispatcher) if dispatcher else "не указан",
+                "total": format_money(_order_total(order)),
+            }
+        )
+
+    rating = []
+    agents = (
+        get_user_model()
+        .objects.filter(is_active=True, staff_roles__role=StaffRole.Code.AGENT)
+        .distinct()
+    )
+    for agent in agents:
+        owned = Order.objects.filter(agent=agent, deleted_at__isnull=True).prefetch_related("lines")
+        completed = [item for item in owned if item.stage == Order.Stage.COMPLETED]
+        cancelled = sum(1 for item in owned if item.stage == Order.Stage.CANCELLED)
+        success = len(completed)
+        total = len(list(owned))
+        closed = success + cancelled
+        rate = round(100 * success / closed, 2) if closed else None
+        revenue = Decimal("0")
+        small = 0
+        for item in completed:
+            amount = _order_total(item)
+            revenue += amount
+            if Decimal("0") < amount < Decimal("10000"):
+                small += 1
+        own = owned.filter(Q(attracted_by=agent) | Q(appeal__source__name="Агент")).distinct().count()
+        if rate is None:
+            tone = "gray"
+        elif rate >= 75:
+            tone = "green"
+        elif rate >= 50:
+            tone = "yellow"
+        else:
+            tone = "red"
+        rating.append(
+            {
+                "agent_id": agent.id,
+                "name": display_user(agent),
+                "tenure": tenure_label(agent),
+                "revenue": format_money(revenue),
+                "average": format_money(revenue / success) if success else format_money(Decimal("0")),
+                "success": success,
+                "small": small,
+                "failed": cancelled,
+                "own": own,
+                "total": total,
+                "rate": rate,
+                "tone": tone,
+                "_revenue": revenue,
+                "_average": (revenue / success) if success else Decimal("0"),
+            }
+        )
+    rating.sort(key=lambda row: row["_revenue"], reverse=True)
+    counted = [row for row in rating if row["total"]]
+
+    def mean(values):
+        if not values:
+            return Decimal("0")
+        return sum((Decimal(str(value)) for value in values), Decimal("0")) / len(values)
+
+    rates = [row["rate"] for row in counted if row["rate"] is not None]
+    average = {
+        "revenue": format_money(mean([row["_revenue"] for row in counted])),
+        "average": format_money(mean([row["_average"] for row in counted])),
+        "success": f"{mean([row['success'] for row in counted]):.2f}".replace(".", ","),
+        "small": f"{mean([row['small'] for row in counted]):.2f}".replace(".", ","),
+        "failed": f"{mean([row['failed'] for row in counted]):.2f}".replace(".", ","),
+        "own": f"{mean([row['own'] for row in counted]):.2f}".replace(".", ","),
+        "total": f"{mean([row['total'] for row in counted]):.2f}".replace(".", ","),
+        "rate": round(sum(rates) / len(rates), 2) if rates else None,
+    }
+    for row in rating:
+        row.pop("_revenue")
+        row.pop("_average")
+    return desk_orders, rating, average
+
+
 def agent_kpi(agent):
     orders = Order.objects.filter(agent=agent, deleted_at__isnull=True)
     completed = orders.filter(stage=Order.Stage.COMPLETED)

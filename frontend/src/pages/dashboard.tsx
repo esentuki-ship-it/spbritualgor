@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card.
 import { Input } from "../components/ui/input.tsx"
 import { formatDateTime, formatMoney } from "../format.ts"
 import { agentOnly, can, hasDirectorAccess, menuFor, useMe } from "../shell.tsx"
-import type { AutomationSetting, Dashboard } from "../types.ts"
+import type { AutomationSetting, Dashboard, DeskOrder } from "../types.ts"
 
 export function DashboardPage() {
   const me = useMe()
@@ -27,7 +27,7 @@ export function DashboardPage() {
         title={hasDirectorAccess(me) ? "Отчёт" : "Сводка"}
         text={
           hasDirectorAccess(me)
-            ? "Все разделы кабинета на одной странице. Цвет показывает, где есть ожидание."
+            ? "Список заказов и рейтинг агентов на одной странице. Цвет ячейки — статус заказа, цвет строки — результат агента."
             : agentOnly(me)
               ? "В меню агента: свои сделки, каталог и свои заказы."
               : can(me, "appeals_all")
@@ -198,68 +198,137 @@ export function DashboardPage() {
   )
 }
 
-const STAGE_TONE: Record<string, string> = {
-  created: "bg-[#e7e5e4]",
-  handed_to_agent: "bg-[#dbeafe]",
-  in_work: "bg-[#f8f1df]",
-  paid: "bg-[#d1fae5]",
-  handed_to_contractors: "bg-[#ede9fe]",
-  supplied: "bg-[#cffafe]",
-  completed: "bg-[#e7f0eb]",
-  cancelled: "bg-[#f8ebe6]",
+const ROW_TONE: Record<string, string> = {
+  red: "bg-[#f23b3b] text-white",
+  yellow: "bg-[#ffe566] text-[#2b2508]",
+  green: "bg-[#8fd14f] text-[#16320c]",
+  dark: "bg-[#2f9e44] text-white",
+  gray: "bg-[#d5d5d5] text-[#2b2b2b]",
 }
 
 function DirectorBoard({ data }: { data: Dashboard }) {
-  const orderCount = data.orders_by_stage.reduce((sum, item) => sum + item.count, 0)
+  const orders = data.desk_orders ?? []
+  const rating = data.agent_rating ?? []
+  const average = data.agent_rating_average
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <Tile tone="bg-[#dbeafe]" title="Обращения" to="/appeals" value={data.appeals?.new ?? 0} hint="новые" />
-      <Tile tone="bg-[#fde68a]" title="Без агента" to="/appeals?unassigned=1" value={data.appeals?.unassigned ?? 0} hint="ждут назначения" />
-      <Tile tone="bg-[#e0e7ff]" title="В работе" to="/appeals?status=in_progress" value={data.appeals?.in_progress ?? 0} hint="обращения" />
-      <Tile tone="bg-[#ffedd5]" title="Задачи" to="/" value={data.tasks_open} hint={data.tasks_overdue ? `просрочено ${data.tasks_overdue}` : "открытые"} />
-      <Tile tone="bg-[#f8f1df]" title="Заказы" to="/orders" value={orderCount} hint="все этапы" />
-      <Tile tone="bg-[#d1fae5]" title="Оплачено" to="/cash" value={data.totals?.paid ?? "0"} hint={data.totals ? `остаток ${data.totals.remainder}` : "суммы скрыты"} />
-      <Tile tone="bg-[#cffafe]" title="Логистика" to="/logistics" value={data.overlap_count ?? data.assignments_today.length} hint={data.overlap_count ? "пересечения" : "заданий сегодня"} />
-      <Tile tone="bg-[#f8ebe6]" title="Аннуляции" to="/orders?stage=cancelled" value={data.cancellation_requests.length} hint="ждут решения" />
-      <Tile tone="bg-[#ede9fe]" title="Правки" to="/orders" value={data.change_requests.length} hint="запросы директору" />
-      <Tile tone="bg-[#fce7f3]" title="Источники" to="/appeals" value={data.sources.length} hint="сайты и каналы" />
-      <Tile tone="bg-[#fbcfe8]" title="Сделки" to="/deals" value="воронка" hint="передача агенту" />
-      <Tile tone="bg-[#e7f0eb]" title="Каталог" to="/catalog" value="товары" hint="разделы и цены" />
-      <Tile tone="bg-[#f6f1e8]" title="Справочники" to="/directories" value="база" hint="места, бригады, подрядчики" />
-      <div className="rounded-xl bg-white p-3 sm:col-span-2 xl:col-span-4">
-        <p className="mb-2 text-sm text-muted">Заказы по этапам</p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {data.orders_by_stage.map((item) => (
-            <Link key={item.value} to={`/orders?stage=${item.value}`} className={`rounded-lg px-3 py-2 ${STAGE_TONE[item.value] ?? "bg-paper"}`}>
-              <p className="text-2xl">{item.count}</p>
-              <p className="text-sm">{item.label}</p>
-            </Link>
-          ))}
+    <div className="space-y-6">
+      <section className="overflow-hidden rounded-xl border border-line bg-white">
+        <div className="flex flex-wrap items-end justify-between gap-2 border-b border-line px-4 py-3">
+          <h2 className="font-serif text-2xl">Список заказов [{orders.length}]</h2>
+          <Link to="/orders" className="text-sm underline">
+            Все заказы
+          </Link>
         </div>
-      </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] border-collapse text-sm">
+            <thead className="bg-[#f6f1e8] text-left text-xs uppercase tracking-wide text-muted">
+              <tr>
+                <th className="px-3 py-2 font-medium">Номер</th>
+                <th className="px-3 py-2 font-medium">Дата</th>
+                <th className="px-3 py-2 font-medium">Адрес</th>
+                <th className="px-3 py-2 font-medium">Статус</th>
+                <th className="px-3 py-2 font-medium">Агент</th>
+                <th className="px-3 py-2 font-medium">Диспетчер</th>
+                <th className="px-3 py-2 text-right font-medium">Сумма</th>
+              </tr>
+            </thead>
+            <tbody>
+              {orders.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-3 py-6 text-muted">
+                    Заказов нет.
+                  </td>
+                </tr>
+              ) : null}
+              {orders.map((order) => (
+                <OrderLine key={order.id} order={order} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section className="overflow-hidden rounded-xl border border-line bg-white">
+        <div className="border-b border-line px-4 py-3">
+          <h2 className="font-serif text-2xl">Рейтинг агентов</h2>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[980px] border-collapse text-sm">
+            <thead className="bg-[#f6f1e8] text-left text-xs text-muted">
+              <tr>
+                <th className="px-2 py-2 font-medium">№</th>
+                <th className="px-2 py-2 font-medium">Имя</th>
+                <th className="px-2 py-2 font-medium">Стаж</th>
+                <th className="px-2 py-2 text-right font-medium">Выручка</th>
+                <th className="px-2 py-2 text-right font-medium">Средний чек</th>
+                <th className="px-2 py-2 text-right font-medium">Успешно</th>
+                <th className="px-2 py-2 text-right font-medium">До 10 000 ₽</th>
+                <th className="px-2 py-2 text-right font-medium">Неудачно</th>
+                <th className="px-2 py-2 text-right font-medium">Своих</th>
+                <th className="px-2 py-2 text-right font-medium">Всего</th>
+                <th className="px-2 py-2 text-right font-medium">Успешность</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rating.length === 0 ? (
+                <tr>
+                  <td colSpan={11} className="px-3 py-6 text-muted">
+                    Агентов нет.
+                  </td>
+                </tr>
+              ) : null}
+              {rating.map((agent, index) => (
+                <tr key={agent.agent_id} className={ROW_TONE[agent.tone] ?? ROW_TONE.gray}>
+                  <td className="px-2 py-2">{index + 1}</td>
+                  <td className="px-2 py-2 font-medium">{agent.name}</td>
+                  <td className="px-2 py-2">{agent.tenure}</td>
+                  <td className="px-2 py-2 text-right">{formatMoney(agent.revenue)}</td>
+                  <td className="px-2 py-2 text-right">{formatMoney(agent.average)}</td>
+                  <td className="px-2 py-2 text-right">{agent.success}</td>
+                  <td className="px-2 py-2 text-right">{agent.small}</td>
+                  <td className="px-2 py-2 text-right">{agent.failed}</td>
+                  <td className="px-2 py-2 text-right">{agent.own}</td>
+                  <td className="px-2 py-2 text-right">{agent.total}</td>
+                  <td className="px-2 py-2 text-right">{agent.rate === null ? "—" : `${agent.rate}%`}</td>
+                </tr>
+              ))}
+              {average ? (
+                <tr className="bg-white font-medium">
+                  <td className="px-2 py-2" colSpan={3}>
+                    * Средние значения *
+                  </td>
+                  <td className="px-2 py-2 text-right">{formatMoney(average.revenue)}</td>
+                  <td className="px-2 py-2 text-right">{formatMoney(average.average)}</td>
+                  <td className="px-2 py-2 text-right">{average.success}</td>
+                  <td className="px-2 py-2 text-right">{average.small}</td>
+                  <td className="px-2 py-2 text-right">{average.failed}</td>
+                  <td className="px-2 py-2 text-right">{average.own}</td>
+                  <td className="px-2 py-2 text-right">{average.total}</td>
+                  <td className="px-2 py-2 text-right">{average.rate === null ? "—" : `${average.rate}%`}</td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   )
 }
 
-function Tile({
-  tone,
-  title,
-  to,
-  value,
-  hint,
-}: {
-  tone: string
-  title: string
-  to: string
-  value: number | string
-  hint: string
-}) {
+function OrderLine({ order }: { order: DeskOrder }) {
   return (
-    <Link to={to} className={`block rounded-xl px-4 py-4 ${tone}`}>
-      <p className="text-sm">{title}</p>
-      <p className="text-3xl">{value}</p>
-      <p className="text-xs text-muted">{hint}</p>
-    </Link>
+    <tr className="border-t border-line">
+      <td className="px-3 py-2">
+        <Link to={`/orders/${order.id}`} className="underline">
+          {order.number}
+        </Link>
+      </td>
+      <td className="px-3 py-2 whitespace-nowrap">{formatDateTime(order.created_at)}</td>
+      <td className="px-3 py-2">{order.address}</td>
+      <td className={`px-3 py-2 font-medium ${ROW_TONE[order.tone] ?? ROW_TONE.yellow}`}>{order.stage_label}</td>
+      <td className="px-3 py-2">{order.agent_name}</td>
+      <td className="px-3 py-2">{order.dispatcher_name}</td>
+      <td className="px-3 py-2 text-right whitespace-nowrap">{formatMoney(order.total)}</td>
+    </tr>
   )
 }
 

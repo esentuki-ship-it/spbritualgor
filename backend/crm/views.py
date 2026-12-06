@@ -98,6 +98,7 @@ from .services import (
     APPEAL_LABELS,
     appeal_snapshot,
     count_conflicting_assignments,
+    director_desk,
     create_order,
     find_overlaps,
     accept_appeal,
@@ -565,6 +566,11 @@ class DashboardView(APIView):
             ]
         else:
             payload["change_requests"] = []
+        if has_director_access(user):
+            desk_orders, rating, average = director_desk()
+            payload["desk_orders"] = desk_orders
+            payload["agent_rating"] = rating
+            payload["agent_rating_average"] = average
         recent = HistoryEntry.objects.select_related("actor").exclude(order__deleted_at__isnull=False)
         if not (has(user, Cap.REPORTS) or has(user, Cap.SETTINGS)):
             if has(user, Cap.APPEALS_ALL) and not has(user, Cap.ORDERS_ALL):

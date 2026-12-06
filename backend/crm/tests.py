@@ -1010,6 +1010,28 @@ class RoleAccessTests(APITestCase):
             1,
         )
 
+    def test_director_report_colors_orders_and_hides_them_from_other_roles(self):
+        from django.utils import timezone
+
+        self.own.stage = Order.Stage.CANCELLED
+        self.own.client_address = "ТЕСТ улица"
+        self.own.save(update_fields=["stage", "client_address"])
+        self.foreign.deleted_at = timezone.now()
+        self.foreign.save(update_fields=["deleted_at"])
+        director = self.as_user(self.director)
+        board = director.get("/api/dashboard/")
+        self.assertEqual(board.status_code, 200, board.data)
+        orders = {row["id"]: row for row in board.data["desk_orders"]}
+        self.assertIn(self.own.id, orders)
+        self.assertNotIn(self.foreign.id, orders)
+        self.assertEqual(orders[self.own.id]["tone"], "red")
+        self.assertEqual(orders[self.own.id]["address"], "ТЕСТ улица")
+        names = {row["agent_id"] for row in board.data["agent_rating"]}
+        self.assertIn(self.agent.id, names)
+        self.assertNotIn("desk_orders", self.as_user(self.agent).get("/api/dashboard/").data)
+        self.assertNotIn("desk_orders", self.as_user(self.dispatcher).get("/api/dashboard/").data)
+        self.assertNotIn("agent_rating", self.as_user(self.admin).get("/api/dashboard/").data)
+
     def test_new_lead_opens_deal_and_ten_minute_callback(self):
         source = AppealSource.objects.create(name="ТЕСТ Сайт сделки", is_test=True)
         Funnel.objects.create(name="ТЕСТ Воронка сайта сделки", source=source, is_test=True)

@@ -445,6 +445,48 @@ export type Dashboard = {
   cancellation_requests: Array<{ id: number; number: string; reason: string; requested_at: string | null }>
   change_requests: Array<{ id: number; order_id: number; number: string; text: string; author_name: string; created_at: string }>
   recent_changes: HistoryItem[]
+  desk_orders?: DeskOrder[]
+  agent_rating?: AgentRating[]
+  agent_rating_average?: AgentRatingAverage
+}
+
+export type DeskOrder = {
+  id: number
+  number: string
+  created_at: string
+  address: string
+  stage: string
+  stage_label: string
+  tone: "red" | "yellow" | "green" | "dark" | "gray"
+  agent_name: string
+  dispatcher_name: string
+  total: string
+}
+
+export type AgentRating = {
+  agent_id: number
+  name: string
+  tenure: string
+  revenue: string
+  average: string
+  success: number
+  small: number
+  failed: number
+  own: number
+  total: number
+  rate: number | null
+  tone: "red" | "yellow" | "green" | "gray"
+}
+
+export type AgentRatingAverage = {
+  revenue: string
+  average: string
+  success: string
+  small: string
+  failed: string
+  own: string
+  total: string
+  rate: number | null
 }
 
 export type ChangeRequest = {
