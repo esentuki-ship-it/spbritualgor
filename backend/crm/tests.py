@@ -3217,11 +3217,19 @@ class RoleAccessTests(APITestCase):
 
         cemetery = Place.objects.get(name="Крематорий Шафировский 12", is_cemetery=True)
         self.assertFalse(cemetery.is_morgue)
+        south = Place.objects.get(name="Южное", is_cemetery=True)
+        self.assertEqual(south.address, "Московский р-н (у границы с Ленобластью), Волхонское шоссе, 1")
+        petro = Place.objects.get(name="Петро-Славянка", is_cemetery=True)
+        self.assertEqual(petro.address, "Петро-Славянка")
         for user in (self.agent, self.dispatcher, self.admin, self.director):
             listed = self.as_user(user).get("/api/orders/checkout/")
             self.assertEqual(listed.status_code, 200, listed.data)
+            names = {row["name"] for row in listed.data["cemeteries"]}
+            self.assertEqual(len(listed.data["cemeteries"]), 54)
             self.assertIn(cemetery.id, {row["id"] for row in listed.data["cemeteries"]})
+            self.assertIn("Тарховское", names)
             self.assertNotIn(cemetery.id, {row["id"] for row in listed.data["morgues"]})
+            self.assertNotIn("Южное", {row["name"] for row in listed.data["morgues"]})
         agent = self.as_user(self.agent)
         saved = agent.patch(
             f"/api/orders/{self.own.id}/",
