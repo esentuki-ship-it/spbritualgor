@@ -115,6 +115,13 @@ function menuActive(link: MenuLink, pathname: string, search: string) {
 
 function NoticeBell() {
   const box = useQuery<{ unread: number; items: Notice[] }>("/api/notifications/", 20000)
+  useEffect(() => {
+    function refresh() {
+      void box.reload(true)
+    }
+    window.addEventListener("ritual-refresh", refresh)
+    return () => window.removeEventListener("ritual-refresh", refresh)
+  }, [box.reload])
   const items = box.data?.items ?? []
   return (
     <div className="border-b border-line bg-cream px-4 py-2 text-sm md:px-8">
@@ -191,6 +198,13 @@ export function Shell() {
   const location = useLocation()
   const visibleLinks = menuFor(me)
   const menuCounts = useQuery<Partial<Record<MenuId, number>>>(me && !agentOnly(me) ? "/api/menu-counts/" : null, 20000)
+  useEffect(() => {
+    function refresh() {
+      void menuCounts.reload(true)
+    }
+    window.addEventListener("ritual-refresh", refresh)
+    return () => window.removeEventListener("ritual-refresh", refresh)
+  }, [menuCounts.reload])
 
   useEffect(() => {
     if (!me) return

@@ -3340,3 +3340,67 @@ class RoleAccessTests(APITestCase):
         self.own.refresh_from_db()
         self.assertEqual(self.own.burial_place_id, used.id)
         self.assertTrue(Place.objects.filter(name="Крематорий Шафировский 12", is_cemetery=True).exists())
+
+    def test_director_deletes_order_from_the_appeal_and_others_only_request(self):
+        from .models import Notification
+
+        appeal = Appeal.objects.create(
+            number="ОБР-УДАЛ-1",
+            summary="ТЕСТ. Обращение с заказом",
+            status=Appeal.Status.IN_PROGRESS,
+            agent=self.agent,
+            is_test=True,
+        )
+        order = Order.objects.create(
+            number="ЗАК-УДАЛ-1",
+            appeal=appeal,
+            agent=self.agent,
+            stage=Order.Stage.IN_WORK,
+            is_test=True,
+        )
+        director = self.as_user(self.director)
+        listed = director.get(f"/api/orders/?appeal={appeal.id}")
+        self.assertEqual(listed.status_code, 200, listed.data)
+        row = next(item for item in listed.data["results"] if item["id"] == order.id)
+        self.assertTrue(row["access"]["delete_order"])
+        self.assertFalse(row["access"]["request_change"])
+        self.assertFalse(row["access"]["request_cancellation"])
+        for user in (self.dispatcher, self.admin, self.agent):
+            client = self.as_user(user)
+            seen = client.get(f"/api/orders/?appeal={appeal.id}")
+            self.assertEqual(seen.status_code, 200, seen.data)
+            item = next(entry for entry in seen.data["results"] if entry["id"] == order.id)
+            self.assertFalse(item["access"]["delete_order"])
+            self.assertTrue(item["access"]["request_cancellation"])
+            self.assertEqual(client.delete(f"/api/orders/{order.id}/").status_code, 403)
+        dispatcher = self.as_user(self.dispatcher)
+        changed = dispatcher.post(
+            f"/api/orders/{order.id}/change-request/",
+            {"text": "ТЕСТ. Поправить состав"},
+            format="json",
+        )
+        self.assertEqual(changed.status_code, 201, changed.data)
+        asked = dispatcher.post(
+            f"/api/orders/{order.id}/cancellation-request/",
+            {"reason": "ТЕСТ. Просьба аннулировать"},
+            format="json",
+        )
+        self.assertEqual(asked.status_code, 200, asked.data)
+        self.assertTrue(Notification.objects.filter(order=order, text__contains="аннуляцию").exists())
+        refused = director.post(
+            f"/api/orders/{order.id}/cancellation-request/",
+            {"reason": "ТЕСТ. Директор не просит"},
+            format="json",
+        )
+        self.assertEqual(refused.status_code, 400)
+        removed = director.delete(f"/api/orders/{order.id}/")
+        self.assertEqual(removed.status_code, 204)
+        self.assertTrue(HistoryEntry.objects.filter(order=order, field="deleted_at").exists())
+        self.assertFalse(Notification.objects.filter(order=order).exists())
+        self.assertEqual(director.get(f"/api/appeals/{appeal.id}/").status_code, 200)
+        self.assertEqual(director.get(f"/api/orders/?appeal={appeal.id}").data["results"], [])
+        self.assertEqual(director.get(f"/api/orders/{order.id}/").status_code, 404)
+        self.assertEqual(self.as_user(self.agent).get(f"/api/orders/{order.id}/").status_code, 404)
+        self.assertEqual(self.as_user(self.admin).get(f"/api/orders/{order.id}/").status_code, 404)
+        board = director.get("/api/dashboard/")
+        self.assertFalse(any(item["id"] == order.id for item in board.data["cancellation_requests"]))

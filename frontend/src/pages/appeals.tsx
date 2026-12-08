@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 
-import { api, downloadFile, unwrap, useQuery, withQuery } from "../api.ts"
+import { api, downloadFile, refreshCabinet, unwrap, useQuery, withQuery } from "../api.ts"
 import {
   ChoiceSelect,
   Empty,
@@ -25,7 +25,7 @@ import { Input } from "../components/ui/input.tsx"
 import { Textarea } from "../components/ui/textarea.tsx"
 import { formatDateTime, fromMoscowInput } from "../format.ts"
 import { can, hasDirectorAccess, useMe, useMeta } from "../shell.tsx"
-import type { Appeal, CallLog, CatalogItem, Contact, Matches, OrderListItem, Page, PlaceLists, StaffMember, Task } from "../types.ts"
+import type { Appeal, CallLog, CatalogItem, Contact, Matches, OrderAccess, OrderListItem, Page, PlaceLists, StaffMember, Task } from "../types.ts"
 
 export function AppealsPage() {
   const [params, setParams] = useSearchParams()
@@ -299,10 +299,28 @@ export function AppealPage() {
   const appeal = useQuery<Appeal>(id ? `/api/appeals/${id}/` : null)
   if (appeal.loading) return <Loading />
   if (appeal.error || !appeal.data) return <LoadError message={appeal.error || "Обращение не найдено."} onRetry={() => void appeal.reload()} />
-  return <AppealEditor key={appeal.data.id} appeal={appeal.data} onSaved={appeal.setData} />
+  return (
+    <AppealEditor
+      key={appeal.data.id}
+      appeal={appeal.data}
+      onSaved={(next) => appeal.setData(next)}
+      onOrdersChanged={() => {
+        refreshCabinet()
+        void appeal.reload(true)
+      }}
+    />
+  )
 }
 
-function AppealEditor({ appeal, onSaved }: { appeal: Appeal; onSaved: (appeal: Appeal) => void }) {
+function AppealEditor({
+  appeal,
+  onSaved,
+  onOrdersChanged,
+}: {
+  appeal: Appeal
+  onSaved: (appeal: Appeal) => void
+  onOrdersChanged: () => void
+}) {
   const meta = useMeta()
   const me = useMe()
   const assign = can(me, "assign_agent")
@@ -319,7 +337,6 @@ function AppealEditor({ appeal, onSaved }: { appeal: Appeal; onSaved: (appeal: A
   const morgueList = useQuery<PlaceLists>(writable ? "/api/orders/checkout/" : null)
   const sources = useQuery<Page<CatalogItem>>("/api/directories/sources/")
   const tasks = useQuery<Page<Task>>(withQuery("/api/tasks/", { appeal: String(appeal.id) }))
-  const orders = useQuery<Page<OrderListItem>>(seeOrders ? withQuery("/api/orders/", { appeal: String(appeal.id) }) : null)
   const [callbackTitle, setCallbackTitle] = useState("Перезвонить")
   const [callbackDue, setCallbackDue] = useState("")
   const [phone, setPhone] = useState(appeal.phone)
@@ -387,7 +404,6 @@ function AppealEditor({ appeal, onSaved }: { appeal: Appeal; onSaved: (appeal: A
   }))
   const sourceRows = sources.data ? unwrap(sources.data) : []
   const taskRows = tasks.data ? unwrap(tasks.data) : []
-  const orderRows = orders.data ? unwrap(orders.data) : []
   return (
     <div className="space-y-4">
       <PageHeader
@@ -514,21 +530,7 @@ function AppealEditor({ appeal, onSaved }: { appeal: Appeal; onSaved: (appeal: A
               <MatchList matches={appeal.possible_matches} />
             </CardContent>
           </Card>
-          {seeOrders ? (
-          <Card>
-            <CardHeader>
-              <CardTitle>Заказы</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {orderRows.length === 0 ? <p className="text-sm text-muted">Заказ из этого обращения ещё не создан.</p> : null}
-              {orderRows.map((order) => (
-                <Link key={order.id} to={`/orders/${order.id}`} className="block text-sm underline">
-                  {order.number} · {order.stage_label}
-                </Link>
-              ))}
-            </CardContent>
-          </Card>
-          ) : null}
+          {seeOrders ? <AppealOrderList appealId={appeal.id} onChanged={onOrdersChanged} /> : null}
           {can(me, "calls") || can(me, "reports") ? <AppealCallNote appealId={appeal.id} phone={appeal.phone} personName={appeal.person_name} isTest={appeal.is_test} /> : null}
           {can(me, "tasks_callback") ? (
             <Card>
@@ -639,6 +641,150 @@ function SelectDuplicates({
         </option>
       ))}
     </select>
+  )
+}
+
+type AppealOrder = OrderListItem & {
+  access?: Pick<OrderAccess, "delete_order" | "request_change" | "request_cancellation">
+}
+
+function AppealOrderList({ appealId, onChanged }: { appealId: number; onChanged: () => void }) {
+  const orders = useQuery<Page<AppealOrder>>(withQuery("/api/orders/", { appeal: String(appealId) }))
+  const rows = orders.data ? unwrap(orders.data) : []
+  const [deleteTarget, setDeleteTarget] = useState<AppealOrder | null>(null)
+  const [ask, setAsk] = useState<{ order: AppealOrder; kind: "change" | "cancel" } | null>(null)
+  const [text, setText] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+
+  async function remove(order: AppealOrder) {
+    setError(null)
+    setSaved(null)
+    setPending(true)
+    try {
+      await api(`/api/orders/${order.id}/`, { method: "DELETE" })
+      setDeleteTarget(null)
+      setSaved("Заказ удалён и пропал из кабинета.")
+      orders.reload()
+      onChanged()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Заказ не удалён.")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  async function sendAsk() {
+    if (!ask) return
+    const note = text.trim()
+    if (!note) return
+    setError(null)
+    setSaved(null)
+    setPending(true)
+    try {
+      if (ask.kind === "change") {
+        await api(`/api/orders/${ask.order.id}/change-request/`, { method: "POST", body: { text: note } })
+        setSaved("Запрос на изменение отправлен директору.")
+      } else {
+        await api(`/api/orders/${ask.order.id}/cancellation-request/`, { method: "POST", body: { reason: note } })
+        setSaved("Запрос на аннуляцию отправлен директору.")
+      }
+      setAsk(null)
+      setText("")
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Запрос не отправлен.")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Заказы</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {orders.loading ? <Loading /> : null}
+        {orders.error ? <LoadError message={orders.error} onRetry={() => void orders.reload()} /> : null}
+        {!orders.loading && rows.length === 0 ? <p className="text-sm text-muted">Заказ из этого обращения ещё не создан.</p> : null}
+        {rows.map((order) => (
+          <div key={order.id} className="flex flex-wrap items-center justify-between gap-2">
+            <Link to={`/orders/${order.id}`} className="text-sm underline">
+              {order.number} · {order.stage_label}
+            </Link>
+            <span className="flex flex-wrap gap-2">
+              {order.access?.delete_order ? (
+                <Button size="sm" variant="danger" disabled={pending} onClick={() => setDeleteTarget(order)}>
+                  Удалить заказ
+                </Button>
+              ) : null}
+              {!order.access?.delete_order && order.access?.request_change && order.stage !== "cancelled" && order.stage !== "completed" ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => {
+                    setText("")
+                    setAsk({ order, kind: "change" })
+                  }}
+                >
+                  Запросить изменение
+                </Button>
+              ) : null}
+              {!order.access?.delete_order && order.access?.request_cancellation && order.stage !== "cancelled" ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => {
+                    setText("")
+                    setAsk({ order, kind: "cancel" })
+                  }}
+                >
+                  Запросить аннуляцию
+                </Button>
+              ) : null}
+            </span>
+          </div>
+        ))}
+        <FormError message={error} />
+        <FormSaved message={saved} />
+      </CardContent>
+      <Dialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
+        <DialogContent>
+          <DialogTitle>Удалить заказ</DialogTitle>
+          <DialogDescription>
+            {deleteTarget ? `${deleteTarget.number} пропадёт из обращения и из всех разделов. Удаляет только директор.` : ""}
+          </DialogDescription>
+          <Button className="mt-3" variant="danger" disabled={pending || !deleteTarget} onClick={() => deleteTarget && void remove(deleteTarget)}>
+            {pending ? "Удаляю…" : "Удалить"}
+          </Button>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={ask !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAsk(null)
+            setText("")
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>{ask?.kind === "cancel" ? "Запросить аннуляцию" : "Запросить изменение"}</DialogTitle>
+          <DialogDescription>
+            {ask?.kind === "cancel"
+              ? "Директор решит, аннулировать заказ или оставить. Сами заказ не удаляете."
+              : "Директор увидит, что нужно поправить. Сами заказ не удаляете."}
+          </DialogDescription>
+          <Textarea className="mt-3" value={text} onChange={(event) => setText(event.target.value)} placeholder={ask?.kind === "cancel" ? "Причина аннуляции" : "Что изменить в заказе"} />
+          <Button className="mt-3" variant="outline" disabled={pending || !text.trim()} onClick={() => void sendAsk()}>
+            {pending ? "Отправляю…" : "Отправить директору"}
+          </Button>
+        </DialogContent>
+      </Dialog>
+    </Card>
   )
 }
 

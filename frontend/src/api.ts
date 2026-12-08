@@ -109,6 +109,10 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   return payload as T
 }
 
+export function refreshCabinet() {
+  window.dispatchEvent(new Event("ritual-refresh"))
+}
+
 export function unwrap<T>(data: T[] | Page<T>) {
   return Array.isArray(data) ? data : data.results
 }

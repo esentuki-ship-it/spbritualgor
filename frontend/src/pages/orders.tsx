@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 
-import { ApiError, api, downloadFile, unwrap, useQuery, withQuery } from "../api.ts"
+import { ApiError, api, downloadFile, refreshCabinet, unwrap, useQuery, withQuery } from "../api.ts"
 import { ContractorDesk } from "../components/contractor-desk.tsx"
 import {
   ChoiceSelect,
@@ -433,6 +433,7 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
     setPending(true)
     try {
       await api(`/api/orders/${order.id}/`, { method: "DELETE" })
+      refreshCabinet()
       navigate("/orders")
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Заказ не удалён.")
