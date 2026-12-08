@@ -1934,6 +1934,10 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(beige.status_code, 201, beige.data)
         self.assertEqual(beige.data["lines"][0]["name"], "Комплект Символического одеяния женский для погребения (Бежевый)")
         self.assertEqual(beige.data["lines"][0]["price"], "5500.00")
+        blue = self.checkout_with_line(agent, {"product_id": dress.id, "color": "Голубой", "price": "1.00"})
+        self.assertEqual(blue.status_code, 201, blue.data)
+        self.assertEqual(blue.data["lines"][0]["name"], "Комплект Символического одеяния женский для погребения (Голубой)")
+        self.assertEqual(blue.data["lines"][0]["price"], "5500.00")
         self.assertEqual(self.checkout_with_line(agent, {"product_id": dress.id}).status_code, 400)
         figured = Product.objects.get(sku="КДС-17")
         light = self.checkout_with_line(agent, {"product_id": figured.id, "color": "Светлый", "price": "1.00"})
@@ -1979,6 +1983,7 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(dress.options["colors"], [
             "Бежевый",
             "Бордо",
+            "Голубой",
             "Зелёный",
             "Коричневый",
             "Розовый",
