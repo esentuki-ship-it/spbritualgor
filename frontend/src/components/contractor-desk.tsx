@@ -65,15 +65,18 @@ export function ContractorDesk({
 }) {
   const [code, setCode] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const goods = order.assignments.find((item) => item.kind === "goods" && item.status !== "cancelled")
   const transport = order.assignments.find((item) => item.kind === "transport" && item.status !== "cancelled")
 
   async function run(path: string, body: Record<string, string>) {
     setError(null)
+    setNotice(null)
     setPending(true)
     try {
       await api(path, { body })
+      if (path.endsWith("/handoff/")) setNotice("Передано. Уведомление отправлено.")
       reload()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Передача не выполнена.")
@@ -110,14 +113,16 @@ export function ContractorDesk({
             </Button>
           </fieldset>
           <p className="text-xs text-muted">
+            При передаче в «Фаворит» и при назначении транспорта уведомление уходит агенту. Если передачу делает директор, его получает и администратор-логист.
             {limitMinutes
-              ? `Если подрядчик не подтвердил принятие за ${limitMinutes} мин, логисту приходит напоминание.`
-              : "Напоминание логисту не уходит, пока в сроках не заданы минуты подтверждения подрядчика. При отказе ТК 1 задание уходит в ТК 2."}
+              ? ` Если подрядчик не подтвердил принятие за ${limitMinutes} мин, логисту приходит напоминание.`
+              : " Напоминание логисту не уходит, пока в сроках не заданы минуты подтверждения подрядчика. При отказе ТК 1 задание уходит в ТК 2."}
           </p>
         </div>
       ) : (
-        <p className="text-sm text-muted">Статусы «Фаворита» и транспортной компании видны здесь. Отмечает их администратор-логист.</p>
+        <p className="text-sm text-muted">Статусы «Фаворита» и транспортной компании видны здесь. Передачу отмечает директор или администратор-логист.</p>
       )}
+      {notice ? <p className="text-sm text-pine">{notice}</p> : null}
       {error ? <p className="text-sm text-clay">{error}</p> : null}
       {[goods, transport].filter((item): item is Assignment => Boolean(item)).map((item) => (
         <AssignmentCard key={item.id} order={order} item={item} pending={pending} onRun={run} />

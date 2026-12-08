@@ -55,7 +55,7 @@ const MENU: MenuLink[] = [
   { id: "contacts", to: "/contacts", label: "Контакты" },
   { id: "logistics", to: "/logistics", label: "Логистика" },
   { id: "directories", to: "/directories", label: "Справочники" },
-  { id: "catalog", to: "/catalog", label: "Каталог товаров" },
+  { id: "catalog", to: "/catalog", label: "Каталог товаров и услуг" },
   { id: "cash", to: "/cash", label: "Моя касса" },
   { id: "kpi", to: "/kpi", label: "Показатели" },
 ]

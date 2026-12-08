@@ -319,7 +319,7 @@ def order_access(user, order):
         "confirm_payment": money and has(user, Cap.CONFIRM_PAYMENTS),
         "set_discount": write and not locked,
         "decide_approval": see and has(user, Cap.APPROVE),
-        "handoff": logistics,
+        "handoff": logistics or director_fill,
         "edit_documents": write and has(user, Cap.DOCUMENTS),
         "request_change": (
             (desk and see and own and not closed)

@@ -774,6 +774,39 @@ class RoleAccessTests(APITestCase):
         self.assertIn("transport", kinds)
         self.assertEqual(agent.get("/api/logistics/").status_code, 403)
         self.assertEqual(agent.post(f"/api/orders/{self.own.id}/handoff/", {"target": "favorit"}, format="json").status_code, 403)
+        from .models import Notification
+
+        self.assertTrue(Notification.objects.filter(user=self.agent, order=self.own, text__contains="«Фаворит»").exists())
+        self.assertTrue(Notification.objects.filter(user=self.director, order=self.own, text__contains="«Фаворит»").exists())
+        self.assertFalse(Notification.objects.filter(user=self.admin, order=self.own, text__contains="«Фаворит»").exists())
+        self.assertTrue(Notification.objects.filter(user=self.agent, order=self.own, text__contains="транспорт передан").exists())
+
+    def test_director_hands_order_to_favorit_and_transport_and_notifies(self):
+        from .models import Notification
+
+        director = self.as_user(self.director)
+        seen = director.get(f"/api/orders/{self.own.id}/")
+        self.assertTrue(seen.data["access"]["handoff"])
+        goods = director.post(f"/api/orders/{self.own.id}/handoff/", {"target": "favorit"}, format="json")
+        self.assertEqual(goods.status_code, 200, goods.data)
+        self.assertTrue(Notification.objects.filter(user=self.agent, order=self.own, text__contains="«Фаворит»").exists())
+        self.assertTrue(Notification.objects.filter(user=self.admin, order=self.own, text__contains="«Фаворит»").exists())
+        self.assertFalse(Notification.objects.filter(user=self.director, order=self.own, text__contains="«Фаворит»").exists())
+        transport = director.post(
+            f"/api/orders/{self.own.id}/handoff/",
+            {"target": "transport", "contractor_code": "transport_1"},
+            format="json",
+        )
+        self.assertEqual(transport.status_code, 200, transport.data)
+        self.assertTrue(Notification.objects.filter(user=self.agent, order=self.own, text__contains="транспорт передан").exists())
+        self.assertTrue(Notification.objects.filter(user=self.admin, order=self.own, text__contains="транспорт передан").exists())
+        denied = self.as_user(self.dispatcher).post(
+            f"/api/orders/{self.own.id}/handoff/", {"target": "favorit"}, format="json"
+        )
+        self.assertEqual(denied.status_code, 403)
+        agent = self.as_user(self.agent)
+        self.assertFalse(agent.get(f"/api/orders/{self.own.id}/").data["access"]["handoff"])
+        self.assertEqual(agent.post(f"/api/orders/{self.own.id}/handoff/", {"target": "favorit"}, format="json").status_code, 403)
 
     def test_agent_sees_only_own_appeals_and_orders(self):
         open_appeal = Appeal.objects.create(
@@ -856,7 +889,7 @@ class RoleAccessTests(APITestCase):
         )
         self.assertEqual(marked.status_code, 200, marked.data)
         self.assertEqual(marked.data["status"], "goods_delivered")
-        note = Notification.objects.filter(user=self.agent, order=self.own).first()
+        note = Notification.objects.filter(user=self.agent, order=self.own, text__contains="Товар доставлен").first()
         self.assertIsNotNone(note)
         self.assertIn("Товар доставлен", note.text)
         early = admin.post(

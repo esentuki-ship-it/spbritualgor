@@ -1560,7 +1560,34 @@ def handoff_assignment(order, target, contractor_code, actor):
         order=order,
     )
     note_contractor_progress(order, actor)
+    notify_handoff(order, assignment, actor)
     return assignment
+
+
+def notify_handoff(order, assignment, actor):
+    from django.contrib.auth import get_user_model
+
+    from .access import has_director_access
+    from .models import StaffRole
+
+    if assignment.kind == Assignment.Kind.GOODS:
+        text = f"{order.number}: заказ передан в «Фаворит»."
+    else:
+        name = assignment.contractor.name if assignment.contractor_id else "транспортную компанию"
+        text = f"{order.number}: транспорт передан в {name}."
+    actor_id = getattr(actor, "id", None)
+    if order.agent_id and order.agent_id != actor_id:
+        notify(order.agent, order, text)
+    if has_director_access(actor):
+        users = get_user_model().objects.filter(staff_roles__role=StaffRole.Code.ADMIN_LOGISTICIAN)
+    else:
+        users = get_user_model().objects.filter(
+            staff_roles__role__in=[StaffRole.Code.DIRECTOR, StaffRole.Code.SUPERADMIN]
+        )
+    for user in users.distinct():
+        if user.id in {actor_id, order.agent_id}:
+            continue
+        notify(user, order, text)
 
 
 def record_contractor_decision(order, kind, decision, actor):

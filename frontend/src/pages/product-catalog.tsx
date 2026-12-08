@@ -32,10 +32,12 @@ type Product = {
 
 type Section = { id: number; name: string; groups: Array<{ id: number; name: string }> }
 type CatalogDialog = { kind: "edit"; product: Product | null } | { kind: "delete"; product: Product }
+type ServiceItem = { name: string; price: string | null; unit: string }
+type ServiceGroup = { title: string; items: ServiceItem[] }
 
 export function ProductCatalogPage() {
   if (!hasDirectorAccess(useMe())) {
-    return <Empty title="Каталог товаров недоступен" text="Доступ есть у директора и суперадминистратора." />
+    return <Empty title="Каталог товаров и услуг недоступен" text="Доступ есть у директора и суперадминистратора." />
   }
   return <ProductCatalog />
 }
@@ -49,6 +51,7 @@ function ProductCatalog() {
   const [dialog, setDialog] = useState<CatalogDialog | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
   const sections = useQuery<Section[]>("/api/catalog/sections/", 0, { cacheRead: false })
+  const services = useQuery<ServiceGroup[]>("/api/directories/services/", 0, { cacheRead: false })
   const products = useQuery<Page<Product>>(
     withQuery(productsPath, { q: query, section, visibility, page: String(page) }),
     0,
@@ -80,7 +83,7 @@ function ProductCatalog() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Каталог товаров"
+        title="Каталог товаров и услуг"
         action={<Button type="button" disabled={!sections.data} onClick={() => setDialog({ kind: "edit", product: null })}>Добавить товар</Button>}
       />
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-card p-4">
@@ -122,8 +125,9 @@ function ProductCatalog() {
       {products.error ? <LoadError message={products.error} onRetry={() => void products.reload()} /> : null}
       {products.loading ? <Loading /> : null}
       {products.data ? (
-        <p className="text-sm text-muted" aria-live="polite">Позиций: {products.data.count}</p>
+        <p className="text-sm text-muted" aria-live="polite">Товаров: {products.data.count}</p>
       ) : null}
+      <h2 className="font-serif text-3xl">Товары</h2>
       {!products.loading && products.data?.results.length === 0 ? (
         <Empty title="Товары не найдены" text={query || section || visibility ? "Измените поиск или фильтры." : "Добавьте первую позицию."} />
       ) : null}
@@ -162,6 +166,7 @@ function ProductCatalog() {
           <Button type="button" variant="outline" disabled={!products.data.next || products.loading} onClick={() => setPage(page + 1)}>Далее</Button>
         </nav>
       ) : null}
+      <ServiceSections groups={services.data} loading={services.loading} error={services.error} query={query} onRetry={() => void services.reload()} />
       {dialog?.kind === "edit" && sections.data ? (
         <ProductEditor product={dialog.product} sections={sections.data} initialSection={section}
           onClose={() => setDialog(null)} onDelete={(product) => setDialog({ kind: "delete", product })} onSaved={complete} />
@@ -171,6 +176,49 @@ function ProductCatalog() {
           onDeleted={() => complete("Товар удалён.", true)} />
       ) : null}
     </div>
+  )
+}
+
+function servicePrice(item: ServiceItem) {
+  if (!item.price) return "Цена не задана"
+  return item.unit === "км" ? `${formatMoney(item.price)} ₽/км` : `${formatMoney(item.price)} ₽`
+}
+
+function ServiceSections({ groups, loading, error, query, onRetry }: {
+  groups: ServiceGroup[] | null
+  loading: boolean
+  error: string | null
+  query: string
+  onRetry: () => void
+}) {
+  const needle = query.trim().toLowerCase()
+  const visible = (groups ?? []).map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !needle || item.name.toLowerCase().includes(needle)),
+  })).filter((group) => group.items.length > 0)
+  return (
+    <section className="space-y-3">
+      <h2 className="font-serif text-3xl">Услуги</h2>
+      <p className="text-sm text-muted">Разделы прайса. В заказе количество и цену услуги меняет директор.</p>
+      {error ? <LoadError message={error} onRetry={onRetry} /> : null}
+      {loading ? <Loading /> : null}
+      {!loading && groups && visible.length === 0 ? (
+        <Empty title="Услуги не найдены" text={needle ? "Измените поиск." : "Прайс услуг пуст."} />
+      ) : null}
+      {visible.map((group) => (
+        <div key={group.title} className="overflow-hidden rounded-xl border border-line bg-card">
+          <h3 className="border-b border-line bg-paper px-4 py-2 text-sm font-medium">{group.title}</h3>
+          <ul className="divide-y divide-line">
+            {group.items.map((item) => (
+              <li key={item.name} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <span className="min-w-40 grow font-medium">{item.name}</span>
+                <span className="text-sm tabular-nums">{servicePrice(item)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
   )
 }
 

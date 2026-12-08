@@ -2000,7 +2000,7 @@ class OrderHandoffView(APIView):
     def post(self, request, pk):
         order = order_or_404(request.user, pk)
         if not order_access(request.user, order)["handoff"]:
-            raise PermissionDenied("Передачу подрядчику делает администратор-логист.")
+            raise PermissionDenied("Передачу подрядчику делает директор или администратор-логист.")
         assignment = handoff_assignment(
             order,
             str(request.data.get("target") or ""),
@@ -2014,7 +2014,7 @@ class OrderContractorDecisionView(APIView):
     def post(self, request, pk):
         order = order_or_404(request.user, pk)
         if not order_access(request.user, order)["handoff"]:
-            raise PermissionDenied("Статус подрядчика отмечает администратор-логист.")
+            raise PermissionDenied("Статус подрядчика отмечает директор или администратор-логист.")
         assignment = record_contractor_decision(
             order,
             str(request.data.get("kind") or ""),
@@ -2028,7 +2028,7 @@ class OrderMilestoneView(APIView):
     def post(self, request, pk):
         order = order_or_404(request.user, pk)
         if not order_access(request.user, order)["handoff"]:
-            raise PermissionDenied("Статус подрядчика отмечает администратор-логист.")
+            raise PermissionDenied("Статус подрядчика отмечает директор или администратор-логист.")
         status = str(request.data.get("status") or "")
         kind_by_status = {
             Assignment.Status.GOODS_DELIVERED: Assignment.Kind.GOODS,
