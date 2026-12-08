@@ -442,6 +442,14 @@ class AppealSerializer(serializers.ModelSerializer):
         allow_null=True,
         required=False,
     )
+    burial_place = PlaceBriefSerializer(read_only=True)
+    burial_place_id = serializers.PrimaryKeyRelatedField(
+        source="burial_place",
+        queryset=Place.objects.filter(is_cemetery=True),
+        write_only=True,
+        allow_null=True,
+        required=False,
+    )
     attracted_by = StaffBriefSerializer(read_only=True)
     assigned_at = serializers.DateTimeField(read_only=True)
     accepted_at = serializers.DateTimeField(read_only=True)
@@ -480,6 +488,8 @@ class AppealSerializer(serializers.ModelSerializer):
             "recommender_id",
             "morgue",
             "morgue_id",
+            "burial_place",
+            "burial_place_id",
             "attracted_by",
             "assigned_at",
             "accepted_at",
@@ -1111,6 +1121,14 @@ class OrderSerializer(serializers.ModelSerializer):
         allow_null=True,
         required=False,
     )
+    burial_place = PlaceBriefSerializer(read_only=True)
+    burial_place_id = serializers.PrimaryKeyRelatedField(
+        source="burial_place",
+        queryset=Place.objects.filter(is_cemetery=True),
+        write_only=True,
+        allow_null=True,
+        required=False,
+    )
     birth_date = serializers.DateField(write_only=True, required=False, allow_null=True)
     death_date = serializers.DateField(write_only=True, required=False, allow_null=True)
     planned_place = NameIdSerializer(read_only=True)
@@ -1158,6 +1176,8 @@ class OrderSerializer(serializers.ModelSerializer):
             "direction_id",
             "morgue",
             "morgue_id",
+            "burial_place",
+            "burial_place_id",
             "belongings_delivery_at",
             "farewell_departure_at",
             "birth_date",
@@ -1465,6 +1485,9 @@ class OrderSerializer(serializers.ModelSerializer):
             deceased=validated_data.get("deceased"),
             new_deceased_name=extra["new_deceased_name"],
         )
+        if "burial_place" in validated_data and order.burial_place_id != getattr(validated_data["burial_place"], "id", None):
+            order.burial_place = validated_data["burial_place"]
+            order.save(update_fields=["burial_place", "updated_at"])
         if first_contact:
             order.first_contact = first_contact
             order.save(update_fields=["first_contact", "updated_at"])

@@ -103,6 +103,7 @@ export type Appeal = {
   summary: string
   dispatcher: Person | null
   morgue?: { id: number; name: string; address?: string } | null
+  burial_place?: { id: number; name: string; address?: string } | null
   agent: Person | null
   status: string
   status_label: string
@@ -383,6 +384,7 @@ export type OrderDetail = OrderListItem & {
   direction: NameRef | null
   logistician: Person | null
   morgue: NameRef | null
+  burial_place: NameRef | null
   burial_method?: string
   burial_label?: string
   origin_kind?: string
@@ -538,6 +540,10 @@ export type CatalogItem = {
     description?: string
   }
 }
+
+export type PlaceOption = { id: number; name: string; address?: string }
+
+export type PlaceLists = { morgues: PlaceOption[]; cemeteries: PlaceOption[] }
 
 export type LogisticsDeskOrder = {
   id: number

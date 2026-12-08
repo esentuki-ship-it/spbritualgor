@@ -86,6 +86,7 @@ class Place(TimeStamped):
     name = models.CharField("название", max_length=200)
     address = models.CharField("адрес", max_length=400, blank=True)
     is_morgue = models.BooleanField("морг", default=False)
+    is_cemetery = models.BooleanField("место погребения", default=False)
     is_test = models.BooleanField("тестовая запись", default=False)
 
     class Meta:
@@ -417,6 +418,14 @@ class Appeal(TimeStamped):
         related_name="morgue_appeals",
         verbose_name="морг",
     )
+    burial_place = models.ForeignKey(
+        "Place",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="burial_appeals",
+        verbose_name="место погребения",
+    )
     reply_token = models.CharField("код переписки", max_length=64, unique=True, null=True, blank=True)
     messenger = models.CharField("мессенджер", max_length=16, blank=True)
     external_chat_id = models.CharField("чат мессенджера", max_length=64, blank=True)
@@ -511,6 +520,14 @@ class Order(TimeStamped):
         on_delete=models.SET_NULL,
         related_name="morgue_orders",
         verbose_name="морг",
+    )
+    burial_place = models.ForeignKey(
+        Place,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="burial_orders",
+        verbose_name="место погребения",
     )
     belongings_delivery_at = models.DateTimeField("доставка принадлежностей", null=True, blank=True)
     farewell_departure_at = models.DateTimeField("отъезд на прощание", null=True, blank=True)

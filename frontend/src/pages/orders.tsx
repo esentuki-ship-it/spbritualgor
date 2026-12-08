@@ -35,6 +35,7 @@ import type {
   OrderDetail,
   OrderListItem,
   Page,
+  PlaceLists,
   StaffMember,
 } from "../types.ts"
 
@@ -242,7 +243,7 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
   const staff = useQuery<StaffMember[]>(needStaff ? "/api/staff/" : null)
   const directions = useQuery<Page<CatalogItem>>(access.edit_summary ? "/api/directories/directions/" : null)
   const places = useQuery<Page<CatalogItem>>(access.edit_logistics ? "/api/directories/places/" : null)
-  const morgueList = useQuery<{ morgues: Array<{ id: number; name: string; address?: string }> }>("/api/orders/checkout/")
+  const morgueList = useQuery<PlaceLists>("/api/orders/checkout/")
   const products = useQuery<Page<CatalogItem>>(access.add_lines || access.edit_lines ? "/api/directories/products/" : null)
   const serviceCatalog = useQuery<ServiceGroup[]>(
     hasDirectorAccess(me) && (access.add_lines || access.edit_lines) ? "/api/directories/services/" : null,
@@ -260,6 +261,7 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
   const [birthDate, setBirthDate] = useState(order.deceased?.birth_date ?? "")
   const [deathDate, setDeathDate] = useState(order.deceased?.death_date ?? "")
   const [morgueId, setMorgueId] = useState(order.morgue ? String(order.morgue.id) : "")
+  const [burialPlaceId, setBurialPlaceId] = useState(order.burial_place ? String(order.burial_place.id) : "")
   const [email, setEmail] = useState(order.client_email ?? "")
   const [address, setAddress] = useState(order.client_address ?? "")
   const [route, setRoute] = useState(order.route ?? "")
@@ -327,6 +329,7 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
         birth_date: birthDate || null,
         death_date: deathDate || null,
         morgue_id: morgueId ? Number(morgueId) : null,
+        burial_place_id: burialPlaceId ? Number(burialPlaceId) : null,
         belongings_delivery_at: fromMoscowInput(deliveryAt),
         farewell_departure_at: fromMoscowInput(farewellAt),
         client_email: email,
@@ -380,6 +383,10 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
   const directionRows = directions.data ? unwrap(directions.data) : []
   const placeRows = places.data ? unwrap(places.data) : []
   const morgueRows = (morgueList.data?.morgues ?? []).map((item) => ({
+    id: item.id,
+    name: item.address ? `${item.name} — ${item.address}` : item.name,
+  }))
+  const cemeteryRows = (morgueList.data?.cemeteries ?? []).map((item) => ({
     id: item.id,
     name: item.address ? `${item.name} — ${item.address}` : item.name,
   }))
@@ -604,6 +611,9 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
             </Field>
             <Field label="Название морга">
               <RefSelect value={morgueId} onChange={setMorgueId} items={morgueRows} emptyLabel="Не выбран" />
+            </Field>
+            <Field label="Место погребения">
+              <RefSelect value={burialPlaceId} onChange={setBurialPlaceId} items={cemeteryRows} emptyLabel="Не выбрано" />
             </Field>
             <Field label="Маршрут">
               <Input value={route} onChange={(event) => setRoute(event.target.value)} />
@@ -1153,6 +1163,7 @@ function LockedOrderFacts({ order }: { order: OrderDetail }) {
     ["Усопший", order.deceased?.full_name || order.deceased_name || "не указан"],
     ["Адрес", order.client_address || "не указан"],
     ["Морг", order.morgue ? (order.morgue.address ? `${order.morgue.name} — ${order.morgue.address}` : order.morgue.name) : "не выбран"],
+    ["Место погребения", order.burial_place ? (order.burial_place.address ? `${order.burial_place.name} — ${order.burial_place.address}` : order.burial_place.name) : "не выбрано"],
     ["Доставка принадлежностей", formatDateTime(order.belongings_delivery_at)],
     ["Отъезд на прощание", formatDateTime(order.farewell_departure_at)],
     ["Комментарий", order.comment || "нет"],

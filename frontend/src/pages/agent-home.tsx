@@ -5,7 +5,7 @@ import { api, setToken, unwrap, useQuery } from "../api.ts"
 import { FormError, FormSaved, LoadError, Loading } from "../components/bits.tsx"
 import { formatDateTime, formatDay, formatMoney } from "../format.ts"
 import { useMe } from "../shell.tsx"
-import type { CatalogItem, Notice, OrderDetail, OrderListItem, Page } from "../types.ts"
+import type { CatalogItem, Notice, OrderDetail, OrderListItem, Page, PlaceLists } from "../types.ts"
 
 type SectionGroup = { id: number; name: string }
 type Section = { id: number; name: string; sort_order: number; groups?: SectionGroup[] }
@@ -1022,6 +1022,7 @@ type CheckoutDraft = {
   burial: string
   morgueDate: string
   morgueId: string
+  burialPlaceId: string
   departure: string
   route: string
   comment: string
@@ -1046,6 +1047,7 @@ function emptyDraft(): CheckoutDraft {
     burial: "burial",
     morgueDate: "",
     morgueId: "",
+    burialPlaceId: "",
     departure: "",
     route: "",
     comment: "",
@@ -1080,7 +1082,7 @@ function CheckoutScreen({
   onDone: () => void
 }) {
   const orders = useQuery<Page<OrderListItem>>("/api/orders/")
-  const morgues = useQuery<{ morgues: Array<{ id: number; name: string; address: string }> }>("/api/orders/checkout/")
+  const morgues = useQuery<PlaceLists>("/api/orders/checkout/")
   const [draft, setDraft] = useState<CheckoutDraft>(() => loadDraft())
   const [picker, setPicker] = useState(false)
   const [pending, setPending] = useState(false)
@@ -1152,6 +1154,7 @@ function CheckoutScreen({
           death_date: draft.death || null,
           burial_method: draft.burial,
           morgue_id: draft.morgueId ? Number(draft.morgueId) : null,
+          burial_place_id: draft.burialPlaceId ? Number(draft.burialPlaceId) : null,
           belongings_delivery_at: draft.morgueDate || null,
           farewell_departure_at: draft.departure || null,
           route: draft.route,
@@ -1280,6 +1283,20 @@ function CheckoutScreen({
           <p className="pb-2 text-xs text-[#8a8a8a]">Список моргов пуст. Его заполняет администратор-логист.</p>
         ) : null}
         <label className="flex items-center gap-3 border-t border-[#eee] py-2">
+          <span className="w-36 shrink-0 text-sm text-[#666]">Место погребения</span>
+          <select className={`${inputClass} h-9`} value={draft.burialPlaceId} onChange={(event) => update({ burialPlaceId: event.target.value })}>
+            <option value="">не выбрано</option>
+            {(morgues.data?.cemeteries || []).map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.address ? `${item.name} — ${item.address}` : item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {morgues.data && morgues.data.cemeteries.length === 0 ? (
+          <p className="pb-2 text-xs text-[#8a8a8a]">Список мест погребения пуст.</p>
+        ) : null}
+        <label className="flex items-center gap-3 border-t border-[#eee] py-2">
           <span className="w-36 shrink-0 text-sm text-[#666]">Дата выезда</span>
           <input className={inputClass} type="date" value={draft.departure} onChange={(event) => update({ departure: event.target.value })} />
         </label>
@@ -1343,9 +1360,10 @@ function CheckoutScreen({
 }
 
 function NewAppealScreen() {
-  const morgueList = useQuery<{ morgues: Array<{ id: number; name: string; address?: string }> }>("/api/orders/checkout/")
+  const morgueList = useQuery<PlaceLists>("/api/orders/checkout/")
   const [kind, setKind] = useState<"new" | "recommendation" | "repeat">("new")
   const [morgueId, setMorgueId] = useState("")
+  const [burialPlaceId, setBurialPlaceId] = useState("")
   const [personName, setPersonName] = useState("")
   const [phone, setPhone] = useState("")
   const [summary, setSummary] = useState("")
@@ -1369,6 +1387,7 @@ function NewAppealScreen() {
           summary,
           channel: "call",
           morgue_id: morgueId ? Number(morgueId) : null,
+          burial_place_id: burialPlaceId ? Number(burialPlaceId) : null,
           declared_kind: kind,
           recommender_name: kind === "recommendation" ? recommenderName.trim() : "",
           is_test: false,
@@ -1421,6 +1440,17 @@ function NewAppealScreen() {
           <select className={inputClass} value={morgueId} onChange={(event) => setMorgueId(event.target.value)}>
             <option value="">Не выбран</option>
             {(morgueList.data?.morgues ?? []).map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.address ? `${item.name} — ${item.address}` : item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-3 border-b border-[#eee] py-2">
+          <span className="w-36 shrink-0 text-sm text-[#666]">Место погребения</span>
+          <select className={inputClass} value={burialPlaceId} onChange={(event) => setBurialPlaceId(event.target.value)}>
+            <option value="">Не выбрано</option>
+            {(morgueList.data?.cemeteries ?? []).map((item) => (
               <option key={item.id} value={item.id}>
                 {item.address ? `${item.name} — ${item.address}` : item.name}
               </option>
@@ -1629,7 +1659,7 @@ export function AgentOrderPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const order = useQuery<OrderDetail>(id ? `/api/orders/${id}/` : null)
-  const morgueChoices = useQuery<{ morgues: Array<{ id: number; name: string; address?: string }> }>("/api/orders/checkout/")
+  const morgueChoices = useQuery<PlaceLists>("/api/orders/checkout/")
   const [text, setText] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
@@ -1696,8 +1726,12 @@ export function AgentOrderPage() {
             <p>Дата рождения: {card.deceased?.birth_date ? formatDay(card.deceased.birth_date) : "не указана"}</p>
             <p>Дата смерти: {card.deceased?.death_date ? formatDay(card.deceased.death_date) : "не указана"}</p>
             {card.checked_out ? (
-              <p>Морг: {card.morgue ? (card.morgue.address ? `${card.morgue.name} — ${card.morgue.address}` : card.morgue.name) : "не выбран"}</p>
+              <>
+                <p>Морг: {card.morgue ? (card.morgue.address ? `${card.morgue.name} — ${card.morgue.address}` : card.morgue.name) : "не выбран"}</p>
+                <p>Место погребения: {card.burial_place ? (card.burial_place.address ? `${card.burial_place.name} — ${card.burial_place.address}` : card.burial_place.name) : "не выбрано"}</p>
+              </>
             ) : (
+            <>
             <label className="block">
               Морг
               <select
@@ -1719,6 +1753,28 @@ export function AgentOrderPage() {
                 ))}
               </select>
             </label>
+            <label className="block">
+              Место погребения
+              <select
+                className="mt-1 w-full rounded-lg border border-[#ece7df] bg-white px-2 py-2 text-sm"
+                value={card.burial_place ? String(card.burial_place.id) : ""}
+                onChange={(event) => {
+                  const value = event.target.value
+                  void api(`/api/orders/${card.id}/`, {
+                    method: "PATCH",
+                    body: { burial_place_id: value ? Number(value) : null },
+                  }).then(() => order.reload())
+                }}
+              >
+                <option value="">Не выбрано</option>
+                {(morgueChoices.data?.cemeteries ?? []).map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.address ? `${item.name} — ${item.address}` : item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            </>
             )}
             {card.burial_label ? <p>Захоронение: {card.burial_label}</p> : null}
             {card.client_address ? <p>Адрес: {card.client_address}</p> : null}

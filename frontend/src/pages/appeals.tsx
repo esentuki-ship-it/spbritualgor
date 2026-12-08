@@ -25,7 +25,7 @@ import { Input } from "../components/ui/input.tsx"
 import { Textarea } from "../components/ui/textarea.tsx"
 import { formatDateTime, fromMoscowInput } from "../format.ts"
 import { can, hasDirectorAccess, useMe, useMeta } from "../shell.tsx"
-import type { Appeal, CallLog, CatalogItem, Contact, Matches, OrderListItem, Page, StaffMember, Task } from "../types.ts"
+import type { Appeal, CallLog, CatalogItem, Contact, Matches, OrderListItem, Page, PlaceLists, StaffMember, Task } from "../types.ts"
 
 export function AppealsPage() {
   const [params, setParams] = useSearchParams()
@@ -137,7 +137,7 @@ export function AppealNewPage() {
   const meta = useMeta()
   const me = useMe()
   const staff = useQuery<StaffMember[]>("/api/staff/")
-  const morgueList = useQuery<{ morgues: Array<{ id: number; name: string; address?: string }> }>("/api/orders/checkout/")
+  const morgueList = useQuery<PlaceLists>("/api/orders/checkout/")
   const sources = useQuery<Page<CatalogItem>>("/api/directories/sources/")
   const idempotencyKey = useMemo(() => crypto.randomUUID(), [])
   const [phone, setPhone] = useState("")
@@ -149,6 +149,7 @@ export function AppealNewPage() {
   const [dispatcherId, setDispatcherId] = useState("")
   const [agentId, setAgentId] = useState("")
   const [morgueId, setMorgueId] = useState("")
+  const [burialPlaceId, setBurialPlaceId] = useState("")
   const [nextStep, setNextStep] = useState("")
   const [isTest, setIsTest] = useState(false)
   const [kind, setKind] = useState("new")
@@ -182,6 +183,7 @@ export function AppealNewPage() {
           dispatcher_id: dispatcherId ? Number(dispatcherId) : null,
           agent_id: agentId ? Number(agentId) : null,
           morgue_id: morgueId ? Number(morgueId) : null,
+          burial_place_id: burialPlaceId ? Number(burialPlaceId) : null,
           next_step: nextStep,
           declared_kind: kind,
           recommender_name: kind === "recommendation" ? recommenderName : "",
@@ -200,6 +202,10 @@ export function AppealNewPage() {
   const people = staff.data ?? []
   const dispatchers = people.filter((person) => person.roles.includes("dispatcher") || hasDirectorAccess(person))
   const morgueRows = (morgueList.data?.morgues ?? []).map((item) => ({
+    id: item.id,
+    name: item.address ? `${item.name} — ${item.address}` : item.name,
+  }))
+  const cemeteryRows = (morgueList.data?.cemeteries ?? []).map((item) => ({
     id: item.id,
     name: item.address ? `${item.name} — ${item.address}` : item.name,
   }))
@@ -258,6 +264,9 @@ export function AppealNewPage() {
             <Field label="Название морга">
               <RefSelect value={morgueId} onChange={setMorgueId} items={morgueRows} emptyLabel="Не выбран" />
             </Field>
+            <Field label="Место погребения">
+              <RefSelect value={burialPlaceId} onChange={setBurialPlaceId} items={cemeteryRows} emptyLabel="Не выбрано" />
+            </Field>
             <Field label="Диспетчер">
               <PersonSelect value={dispatcherId} onChange={setDispatcherId} people={dispatchers} emptyLabel="Не назначен" />
             </Field>
@@ -307,9 +316,7 @@ function AppealEditor({ appeal, onSaved }: { appeal: Appeal; onSaved: (appeal: A
   const canCreateOrder = (can(me, "orders_write") || can(me, "order_intake")) && (can(me, "orders_all") || mine)
   const seeOrders = can(me, "orders_all") || can(me, "orders_own")
   const staff = useQuery<StaffMember[]>(writable || assign ? "/api/staff/" : null)
-  const morgueList = useQuery<{ morgues: Array<{ id: number; name: string; address?: string }> }>(
-    writable ? "/api/orders/checkout/" : null,
-  )
+  const morgueList = useQuery<PlaceLists>(writable ? "/api/orders/checkout/" : null)
   const sources = useQuery<Page<CatalogItem>>("/api/directories/sources/")
   const tasks = useQuery<Page<Task>>(withQuery("/api/tasks/", { appeal: String(appeal.id) }))
   const orders = useQuery<Page<OrderListItem>>(seeOrders ? withQuery("/api/orders/", { appeal: String(appeal.id) }) : null)
@@ -322,6 +329,7 @@ function AppealEditor({ appeal, onSaved }: { appeal: Appeal; onSaved: (appeal: A
   const [sourceId, setSourceId] = useState(appeal.source ? String(appeal.source.id) : "")
   const [dispatcherId, setDispatcherId] = useState(appeal.dispatcher ? String(appeal.dispatcher.id) : "")
   const [morgueId, setMorgueId] = useState(appeal.morgue ? String(appeal.morgue.id) : "")
+  const [burialPlaceId, setBurialPlaceId] = useState(appeal.burial_place ? String(appeal.burial_place.id) : "")
   const [agentId, setAgentId] = useState(appeal.agent ? String(appeal.agent.id) : "")
   const [recommenderId, setRecommenderId] = useState(appeal.recommender ? String(appeal.recommender.id) : "")
   const [status, setStatus] = useState(appeal.status)
@@ -349,6 +357,7 @@ function AppealEditor({ appeal, onSaved }: { appeal: Appeal; onSaved: (appeal: A
           dispatcher_id: dispatcherId ? Number(dispatcherId) : null,
           agent_id: agentId ? Number(agentId) : null,
           morgue_id: morgueId ? Number(morgueId) : null,
+          burial_place_id: burialPlaceId ? Number(burialPlaceId) : null,
           recommender_id: recommenderId ? Number(recommenderId) : null,
           status,
           next_step: nextStep,
@@ -369,6 +378,10 @@ function AppealEditor({ appeal, onSaved }: { appeal: Appeal; onSaved: (appeal: A
   const people = staff.data ?? []
   const dispatchers = people.filter((person) => person.roles.includes("dispatcher") || hasDirectorAccess(person))
   const morgueRows = (morgueList.data?.morgues ?? []).map((item) => ({
+    id: item.id,
+    name: item.address ? `${item.name} — ${item.address}` : item.name,
+  }))
+  const cemeteryRows = (morgueList.data?.cemeteries ?? []).map((item) => ({
     id: item.id,
     name: item.address ? `${item.name} — ${item.address}` : item.name,
   }))
@@ -442,6 +455,9 @@ function AppealEditor({ appeal, onSaved }: { appeal: Appeal; onSaved: (appeal: A
               </Field>
               <Field label="Название морга">
                 <RefSelect value={morgueId} onChange={setMorgueId} items={morgueRows} emptyLabel="Не выбран" />
+              </Field>
+              <Field label="Место погребения">
+                <RefSelect value={burialPlaceId} onChange={setBurialPlaceId} items={cemeteryRows} emptyLabel="Не выбрано" />
               </Field>
               <Field label="Диспетчер">
                 <PersonSelect value={dispatcherId} onChange={setDispatcherId} people={dispatchers} emptyLabel="Не назначен" />

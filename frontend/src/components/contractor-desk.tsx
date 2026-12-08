@@ -12,6 +12,7 @@ type Brief = {
   goods?: BriefLine[]
   hearse?: BriefLine[]
   morgue?: string
+  burial_place?: string
   addresses?: Array<{ label: string; text: string }>
   route?: string
   at?: string | null
@@ -44,7 +45,10 @@ function BriefView({ kind, brief }: { kind: string; brief: Brief }) {
           <p>Маршрут: {brief.route || "появится, когда указаны морг и плановое место"}</p>
         </>
       ) : (
-        <p>Морг: {brief.morgue || "не указан"}</p>
+        <>
+          <p>Морг: {brief.morgue || "не указан"}</p>
+          <p>Место погребения: {brief.burial_place || "не указано"}</p>
+        </>
       )}
       <p>
         {kind === "transport" ? "Время" : "Дата и время"}: {formatDateTime(brief.at)}

@@ -386,7 +386,8 @@ AGENT_ORDER_LOCKED = (
     "После кнопки «Оформить заказ» агент карточку не меняет. "
     "Сведения диспетчера и уже отправленные данные правятся запросом директору."
 )
-AGENT_SUPPLEMENTS = ("comment", "first_contact", "morgue")
+AGENT_SUPPLEMENTS = ("comment", "first_contact", "morgue", "burial_place")
+PLACE_LOCKS = {"morgue": "morgue_id", "burial_place": "burial_place_id"}
 
 
 def assert_agent_supplements(order, attrs):
@@ -398,11 +399,11 @@ def assert_agent_supplements(order, attrs):
     for field in list(attrs):
         if field not in AGENT_SUPPLEMENTS:
             raise PermissionDenied(AGENT_ORDER_LOCKED)
-        if field == "morgue":
+        if field in PLACE_LOCKS:
             if order.checked_out:
                 incoming = attrs[field]
                 incoming_id = None if incoming is None else getattr(incoming, "id", incoming)
-                if incoming_id != order.morgue_id:
+                if incoming_id != getattr(order, PLACE_LOCKS[field]):
                     raise PermissionDenied(AGENT_ORDER_LOCKED)
                 attrs.pop(field)
             continue

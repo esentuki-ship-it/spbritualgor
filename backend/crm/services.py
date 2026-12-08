@@ -132,6 +132,7 @@ def order_snapshot(order):
         "direction": order.direction.name if order.direction_id else "",
         "deceased": order.deceased.full_name if order.deceased_id else "",
         "morgue": order.morgue.name if order.morgue_id else "",
+        "burial_place": order.burial_place.name if order.burial_place_id else "",
         "belongings_delivery_at": format_stamp(order.belongings_delivery_at),
         "farewell_departure_at": format_stamp(order.farewell_departure_at),
         "planned_start": format_stamp(order.planned_start),
@@ -157,6 +158,7 @@ ORDER_LABELS = {
     "direction": "Направление услуги",
     "deceased": "Усопший",
     "morgue": "Морг",
+    "burial_place": "Место погребения",
     "belongings_delivery_at": "Доставка принадлежностей",
     "farewell_departure_at": "Отъезд на прощание",
     "planned_start": "Плановое начало",
@@ -1059,6 +1061,7 @@ def create_order(
         settlement_status=Order.Settlement.OPEN,
         phone_withheld=bool(appeal and appeal.phone_withheld),
         morgue=appeal.morgue if appeal is not None and appeal.morgue_id else None,
+        burial_place=appeal.burial_place if appeal is not None and appeal.burial_place_id else None,
     )
     if customer:
         OrderContact.objects.create(order=order, contact=customer, role=OrderContact.Role.CUSTOMER)
@@ -1225,6 +1228,12 @@ def submit_agent_checkout(actor, data):
         morgue = Place.objects.filter(pk=morgue_id, is_morgue=True).first()
         if morgue is None:
             raise ValidationError({"morgue_id": "Морг не найден в списке."})
+    burial_place = None
+    burial_place_id = data.get("burial_place_id")
+    if burial_place_id not in (None, ""):
+        burial_place = Place.objects.filter(pk=burial_place_id, is_cemetery=True).first()
+        if burial_place is None:
+            raise ValidationError({"burial_place_id": "Место погребения не найдено в списке."})
     rows = data.get("lines") or []
     if not isinstance(rows, list):
         raise ValidationError({"lines": "Состав заказа не прочитан."})
@@ -1289,6 +1298,7 @@ def submit_agent_checkout(actor, data):
         new_deceased_name=deceased_name,
     )
     order.morgue = morgue
+    order.burial_place = burial_place
     order.belongings_delivery_at = delivery_at
     order.farewell_departure_at = farewell_at
     order.burial_method = burial
@@ -1304,6 +1314,7 @@ def submit_agent_checkout(actor, data):
     order.save(
         update_fields=[
             "morgue",
+            "burial_place",
             "belongings_delivery_at",
             "farewell_departure_at",
             "burial_method",
@@ -1421,7 +1432,7 @@ def notify_logisticians(order, text):
 
 def _loaded_order(order):
     return (
-        Order.objects.select_related("morgue", "planned_place", "agent", "agent__staff_profile")
+        Order.objects.select_related("morgue", "burial_place", "planned_place", "agent", "agent__staff_profile")
         .prefetch_related("lines")
         .get(pk=order.pk)
     )
@@ -1462,6 +1473,7 @@ def build_goods_brief(order):
     return {
         "goods": goods,
         "morgue": _place_text(order.morgue),
+        "burial_place": _place_text(order.burial_place),
         "at": moment.isoformat() if moment else None,
         "agent": _agent_contact(order),
     }
@@ -1478,6 +1490,8 @@ def build_transport_brief(order, contractor):
         addresses.append({"label": "Морг", "text": _place_text(order.morgue)})
     if order.planned_place_id and order.planned_place_id != order.morgue_id:
         addresses.append({"label": "Место", "text": _place_text(order.planned_place)})
+    if order.burial_place_id and order.burial_place_id not in {order.morgue_id, order.planned_place_id}:
+        addresses.append({"label": "Место погребения", "text": _place_text(order.burial_place)})
     route = " → ".join(item["text"] for item in addresses) if len(addresses) >= 2 else ""
     moment = order.farewell_departure_at
     return {

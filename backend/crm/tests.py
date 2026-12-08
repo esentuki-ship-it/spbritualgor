@@ -3210,3 +3210,125 @@ class RoleAccessTests(APITestCase):
         )
         self.assertEqual(moved.status_code, 200, moved.data)
         self.assertEqual(moved.data["morgue"]["id"], other.id)
+
+    def test_burial_place_follows_the_morgue_choice(self):
+        from crm.cemetery_import import replace_cemetery_list
+        from crm.models import Appeal, Assignment, Place
+
+        cemetery = Place.objects.get(name="Крематорий Шафировский 12", is_cemetery=True)
+        self.assertFalse(cemetery.is_morgue)
+        for user in (self.agent, self.dispatcher, self.admin, self.director):
+            listed = self.as_user(user).get("/api/orders/checkout/")
+            self.assertEqual(listed.status_code, 200, listed.data)
+            self.assertIn(cemetery.id, {row["id"] for row in listed.data["cemeteries"]})
+            self.assertNotIn(cemetery.id, {row["id"] for row in listed.data["morgues"]})
+        agent = self.as_user(self.agent)
+        saved = agent.patch(
+            f"/api/orders/{self.own.id}/",
+            {"burial_place_id": cemetery.id},
+            format="json",
+        )
+        self.assertEqual(saved.status_code, 200, saved.data)
+        self.assertEqual(saved.data["burial_place"]["name"], "Крематорий Шафировский 12")
+        morgue = Place.objects.filter(is_morgue=True).first()
+        refused = agent.patch(
+            f"/api/orders/{self.own.id}/",
+            {"burial_place_id": morgue.id},
+            format="json",
+        )
+        self.assertEqual(refused.status_code, 400)
+        director = self.as_user(self.director)
+        created = director.post(
+            "/api/appeals/",
+            {
+                "person_name": "ТЕСТ Заказчик места",
+                "phone": "+7 000 901-00-41",
+                "summary": "ТЕСТ. Заявка с местом погребения",
+                "burial_place_id": cemetery.id,
+                "dispatcher_id": self.dispatcher.id,
+                "is_test": True,
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["burial_place"]["id"], cemetery.id)
+        dispatcher = self.as_user(self.dispatcher)
+        opened = dispatcher.post(
+            "/api/orders/",
+            {"appeal_id": created.data["id"], "agent_id": self.agent.id, "is_test": True},
+            format="json",
+        )
+        self.assertEqual(opened.status_code, 201, opened.data)
+        self.assertEqual(opened.data["burial_place"]["id"], cemetery.id)
+        moved = dispatcher.patch(
+            f"/api/orders/{opened.data['id']}/",
+            {"burial_place_id": None},
+            format="json",
+        )
+        self.assertEqual(moved.status_code, 200, moved.data)
+        self.assertIsNone(moved.data["burial_place"])
+        Order.objects.filter(pk=opened.data["id"]).update(stage=Order.Stage.IN_WORK)
+        logistician = self.as_user(self.admin)
+        restored = logistician.patch(
+            f"/api/orders/{opened.data['id']}/",
+            {"burial_place_id": cemetery.id},
+            format="json",
+        )
+        self.assertEqual(restored.status_code, 200, restored.data)
+        self.assertEqual(restored.data["burial_place"]["id"], cemetery.id)
+        checkout = agent.post(
+            "/api/orders/checkout/",
+            {
+                "customer_name": "ТЕСТ Заказчик крематория",
+                "pay_when": "cash",
+                "pay_coverage": "full",
+                "lines": [],
+                "burial_place_id": cemetery.id,
+            },
+            format="json",
+        )
+        self.assertEqual(checkout.status_code, 201, checkout.data)
+        self.assertEqual(checkout.data["burial_place"]["id"], cemetery.id)
+        self.assertTrue(checkout.data["checked_out"])
+        locked = agent.patch(
+            f"/api/orders/{checkout.data['id']}/",
+            {"burial_place_id": None},
+            format="json",
+        )
+        self.assertEqual(locked.status_code, 403)
+        still_locked = director.patch(
+            f"/api/orders/{checkout.data['id']}/",
+            {"burial_place_id": None},
+            format="json",
+        )
+        self.assertEqual(still_locked.status_code, 403)
+        opened_edit = director.post(
+            f"/api/orders/{checkout.data['id']}/editing/",
+            {"open": True},
+            format="json",
+        )
+        self.assertEqual(opened_edit.status_code, 200, opened_edit.data)
+        director_edit = director.patch(
+            f"/api/orders/{checkout.data['id']}/",
+            {"burial_place_id": None},
+            format="json",
+        )
+        self.assertEqual(director_edit.status_code, 200, director_edit.data)
+        self.assertIsNone(director_edit.data["burial_place"])
+        unused = Place.objects.create(name="ТЕСТ Старое кладбище", is_cemetery=True, is_test=False)
+        used = Place.objects.create(name="ТЕСТ Кладбище в заказе", is_cemetery=True, is_test=False)
+        self.own.burial_place = used
+        self.own.save(update_fields=["burial_place"])
+        replace_cemetery_list(
+            Place,
+            Order,
+            Appeal,
+            Assignment,
+            [{"name": "Крематорий Шафировский 12", "address": ""}],
+        )
+        self.assertFalse(Place.objects.filter(pk=unused.id).exists())
+        used.refresh_from_db()
+        self.assertFalse(used.is_cemetery)
+        self.own.refresh_from_db()
+        self.assertEqual(self.own.burial_place_id, used.id)
+        self.assertTrue(Place.objects.filter(name="Крематорий Шафировский 12", is_cemetery=True).exists())

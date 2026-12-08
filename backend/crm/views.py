@@ -732,7 +732,7 @@ class AppealViewSet(IdempotentCreateMixin, viewsets.ModelViewSet):
         expire_unaccepted()
         remind_unconfirmed_contractors()
         queryset = visible_appeals(self.request.user).select_related(
-            "source", "agent", "dispatcher", "duplicate_of", "deal"
+            "source", "agent", "dispatcher", "duplicate_of", "deal", "morgue", "burial_place"
         ).order_by("-created_at")
         status = self.request.query_params.get("status", "").strip()
         if status:
@@ -970,6 +970,7 @@ class OrderViewSet(IdempotentCreateMixin, viewsets.ModelViewSet):
             "logistician",
             "direction",
             "morgue",
+            "burial_place",
             "planned_place",
         ).prefetch_related(
             "order_contacts__contact",
@@ -2156,8 +2157,14 @@ class OrderEditingView(APIView):
 class OrderCheckoutView(APIView):
     def get(self, request):
         require(request.user, Cap.ORDERS_OWN, Cap.ORDERS_ALL, Cap.ORDER_INTAKE)
-        rows = Place.objects.filter(is_morgue=True).order_by("name")
-        return Response({"morgues": [{"id": row.id, "name": row.name, "address": row.address} for row in rows]})
+        morgues = Place.objects.filter(is_morgue=True).order_by("name")
+        cemeteries = Place.objects.filter(is_cemetery=True).order_by("name")
+        return Response(
+            {
+                "morgues": [{"id": row.id, "name": row.name, "address": row.address} for row in morgues],
+                "cemeteries": [{"id": row.id, "name": row.name, "address": row.address} for row in cemeteries],
+            }
+        )
 
     def post(self, request):
         if not agent_only(request.user):

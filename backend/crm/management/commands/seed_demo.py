@@ -42,10 +42,13 @@ class Command(BaseCommand):
     help = "Создаёт демонстрационные записи с пометкой ТЕСТ."
 
     def handle(self, *args, **options):
+        from crm.cemetery_import import import_cemeteries
         from crm.morgue_import import import_morgues
 
         result = import_morgues()
         self.stdout.write(f"морги: добавлено {result['added']}, уже были {result['kept']}")
+        cemeteries = import_cemeteries()
+        self.stdout.write(f"места погребения: добавлено {cemeteries['added']}, уже были {cemeteries['kept']}")
         if User.objects.filter(username="demo").exists():
             self.stdout.write("Демо-данные уже есть, повторно не создаю.")
             return
