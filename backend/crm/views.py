@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth import authenticate, get_user_model
 from django.conf import settings
@@ -73,6 +73,7 @@ from .models import (
     StaffTask,
     Vehicle,
 )
+from .service_prices import service_catalog, service_offer
 from .serializers import (
     ProductSerializer,
     SalesProductSerializer,
@@ -1179,6 +1180,12 @@ class OrderContactDetailView(APIView):
         return Response(OrderContactSerializer(link, context={"request": request, "order": order}).data)
 
 
+class ServiceCatalogView(APIView):
+    def get(self, request):
+        require(request.user, Cap.CATALOG_READ, Cap.DIRECTORIES_WRITE)
+        return Response(service_catalog())
+
+
 class OrderLineListCreateView(APIView):
     def get(self, request, order_pk):
         order = order_or_404(request.user, order_pk)
@@ -1213,8 +1220,16 @@ class OrderLineListCreateView(APIView):
                         data["price"] = str(price)
                 if not str(data.get("unit") or "").strip():
                     data["unit"] = unit
-            elif not (has(request.user, Cap.LOGISTICS) or has_director_access(request.user)):
-                raise ValidationError({"product_id": "Позицию выбирают из каталога."})
+            else:
+                offer = service_offer(data.get("name"))
+                if offer is not None:
+                    data["name"] = offer["name"]
+                    if offer.get("unit"):
+                        data["unit"] = offer["unit"]
+                    if not has_director_access(request.user) or data.get("price") in (None, ""):
+                        data["price"] = offer["price"]
+                elif not (has(request.user, Cap.LOGISTICS) or has_director_access(request.user)):
+                    raise ValidationError({"product_id": "Позицию выбирают из каталога."})
 
         def callback():
             serializer = OrderLineSerializer(data=data, context={"request": request, "order": order})
@@ -1234,6 +1249,15 @@ class OrderLineDetailView(APIView):
         if not access["edit_lines"] and not (delivery_only and access["edit_logistics"]):
             raise PermissionDenied("Состав этого заказа менять нельзя.")
         line = get_object_or_404(order.lines, pk=pk)
+        if "price" in request.data and not has_director_access(request.user):
+            offer = service_offer(line.name)
+            if offer is not None:
+                try:
+                    offered = Decimal(str(request.data.get("price")))
+                except (InvalidOperation, ValueError):
+                    offered = None
+                if offered != Decimal(offer["price"]):
+                    raise PermissionDenied("Цену меняет директор.")
         if "contractor_id" in request.data and not order_access(request.user, order)["edit_logistics"]:
             raise PermissionDenied("Подрядчика по позиции назначает администратор-логист.")
         serializer = OrderLineSerializer(

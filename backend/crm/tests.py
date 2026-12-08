@@ -1046,6 +1046,40 @@ class RoleAccessTests(APITestCase):
             format="json",
         )
         self.assertEqual(free.status_code, 400)
+        service = dispatcher.post(
+            f"/api/orders/{self.own.id}/lines/",
+            {"name": "Услуги по погребению. Пакет №1", "quantity": "2", "price": "1.00"},
+            format="json",
+        )
+        self.assertEqual(service.status_code, 201, service.data)
+        self.assertEqual(service.data["name"], "Услуги по погребению. Пакет №1")
+        self.assertEqual(service.data["price"], "4000.00")
+        self.assertEqual(service.data["amount"], "8000.00")
+        self.assertEqual(
+            logistician.patch(
+                f"/api/orders/{self.own.id}/lines/{service.data['id']}/",
+                {"price": "10.00"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        kept = logistician.patch(
+            f"/api/orders/{self.own.id}/lines/{service.data['id']}/",
+            {"quantity": "3"},
+            format="json",
+        )
+        self.assertEqual(kept.status_code, 200, kept.data)
+        self.assertEqual(kept.data["price"], "4000.00")
+        self.assertEqual(kept.data["amount"], "12000.00")
+        catalog = director.get("/api/directories/services/")
+        self.assertEqual(catalog.status_code, 200, catalog.data)
+        names = [item["name"] for group in catalog.data for item in group["items"]]
+        self.assertIn("Услуги по погребению. Пакет №1", names)
+        distance = next(item for group in catalog.data for item in group["items"] if item["name"] == "Перевозка транспортом за пределами КАД")
+        self.assertEqual(distance["price"], "70.00")
+        self.assertEqual(distance["unit"], "км")
+        self.assertEqual(dispatcher.get("/api/directories/services/").status_code, 403)
+        self.assertEqual(agent.get("/api/directories/services/").status_code, 200)
         refused = agent.post(f"/api/orders/{self.own.id}/finish/", {}, format="json")
         self.assertEqual(refused.status_code, 403)
         finished = dispatcher.post(f"/api/orders/{self.own.id}/finish/", {}, format="json")
@@ -1094,6 +1128,30 @@ class RoleAccessTests(APITestCase):
         )
         self.assertEqual(added.status_code, 201, added.data)
         self.assertEqual(added.data["price"], "1.00")
+        custom = director.post(
+            f"/api/orders/{self.own.id}/lines/",
+            {"name": "Услуги по погребению. Пакет №2", "quantity": "1", "price": "7100.00"},
+            format="json",
+        )
+        self.assertEqual(custom.status_code, 201, custom.data)
+        self.assertEqual(custom.data["price"], "7100.00")
+        revised = director.patch(
+            f"/api/orders/{self.own.id}/lines/{custom.data['id']}/",
+            {"quantity": "2", "price": "7200.00"},
+            format="json",
+        )
+        self.assertEqual(revised.status_code, 200, revised.data)
+        self.assertEqual(revised.data["price"], "7200.00")
+        self.assertEqual(revised.data["amount"], "14400.00")
+        kilometers = director.post(
+            f"/api/orders/{self.own.id}/lines/",
+            {"name": "Перевозка транспортом за пределами КАД", "quantity": "12"},
+            format="json",
+        )
+        self.assertEqual(kilometers.status_code, 201, kilometers.data)
+        self.assertEqual(kilometers.data["unit"], "км")
+        self.assertEqual(kilometers.data["price"], "70.00")
+        self.assertEqual(kilometers.data["amount"], "840.00")
         removed = director.delete(f"/api/orders/{self.own.id}/lines/{priced.data['id']}/")
         self.assertEqual(removed.status_code, 204)
         shut = director.post(f"/api/orders/{self.own.id}/editing/", {"open": False}, format="json")

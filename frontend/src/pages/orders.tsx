@@ -244,6 +244,9 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
   const places = useQuery<Page<CatalogItem>>(access.edit_logistics ? "/api/directories/places/" : null)
   const morgueList = useQuery<{ morgues: Array<{ id: number; name: string; address?: string }> }>("/api/orders/checkout/")
   const products = useQuery<Page<CatalogItem>>(access.add_lines || access.edit_lines ? "/api/directories/products/" : null)
+  const serviceCatalog = useQuery<ServiceGroup[]>(
+    hasDirectorAccess(me) && (access.add_lines || access.edit_lines) ? "/api/directories/services/" : null,
+  )
   const contractors = useQuery<Page<CatalogItem>>(access.edit_logistics ? "/api/directories/contractors/" : null)
   const vehicles = useQuery<Page<CatalogItem>>(access.edit_logistics ? "/api/directories/vehicles/" : null)
   const crews = useQuery<Page<CatalogItem>>(access.edit_logistics ? "/api/directories/crews/" : null)
@@ -710,7 +713,15 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
           <DeceasedTab order={order} reload={reload} />
         </TabsContent>
         <TabsContent value="lines">
-          <LinesTab order={order} products={products.data ? unwrap(products.data) : []} contractors={contractors.data ? unwrap(contractors.data) : []} reload={reload} />
+          <LinesTab
+            order={order}
+            products={products.data ? unwrap(products.data) : []}
+            services={serviceCatalog.data ?? []}
+            servicesError={serviceCatalog.error}
+            director={hasDirectorAccess(me)}
+            contractors={contractors.data ? unwrap(contractors.data) : []}
+            reload={reload}
+          />
         </TabsContent>
         <TabsContent value="logistics">
           <LogisticsTab
@@ -874,14 +885,14 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
               setPending(true)
               void api(`/api/orders/${order.id}/editing/`, { method: "POST", body: { open: true } })
                 .then(() => {
-                  setSaved("Заказ открыт для редактирования.")
+                  setSaved("Заказ открыт.")
                   reload()
                 })
                 .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Заказ не открыт."))
                 .finally(() => setPending(false))
             }}
           >
-            Открыть заказ для редактирования
+            Открыть заказ
           </Button>
         ) : null}
         {access.close_editing ? (
@@ -1159,14 +1170,77 @@ function LockedOrderFacts({ order }: { order: OrderDetail }) {
   )
 }
 
+type ServiceOffer = { name: string; price: string; unit: string }
+type ServiceGroup = { title: string; items: ServiceOffer[] }
+
+function LineDraft({
+  line,
+  order,
+  director,
+  reload,
+}: {
+  line: OrderDetail["lines"][number]
+  order: OrderDetail
+  director: boolean
+  reload: () => void
+}) {
+  const [quantity, setQuantity] = useState(line.quantity)
+  const [price, setPrice] = useState(line.price)
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+
+  async function save() {
+    setError(null)
+    setPending(true)
+    try {
+      await api(`/api/orders/${order.id}/lines/${line.id}/`, {
+        method: "PATCH",
+        body: director ? { quantity, price } : { quantity },
+      })
+      reload()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Позиция не сохранена.")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="grid gap-2 sm:grid-cols-[8rem_8rem_auto]">
+        <Field label="Количество">
+          <Input value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+        </Field>
+        {director ? (
+          <Field label={line.unit === "км" ? "Цена за км" : "Цена"}>
+            <Input value={price} onChange={(event) => setPrice(event.target.value)} />
+          </Field>
+        ) : null}
+        <div className="flex items-end">
+          <Button variant="outline" disabled={pending} onClick={() => void save()}>
+            {pending ? "Сохраняю…" : "Сохранить"}
+          </Button>
+        </div>
+      </div>
+      <FormError message={error} />
+    </div>
+  )
+}
+
 function LinesTab({
   order,
   products,
+  services,
+  servicesError,
+  director,
   contractors,
   reload,
 }: {
   order: OrderDetail
   products: CatalogItem[]
+  services: ServiceGroup[]
+  servicesError: string | null
+  director: boolean
   contractors: CatalogItem[]
   reload: () => void
 }) {
@@ -1184,6 +1258,10 @@ function LinesTab({
   const [size, setSize] = useState("")
   const [length, setLength] = useState("")
   const [inscription, setInscription] = useState("")
+  const [serviceQuery, setServiceQuery] = useState("")
+  const [serviceName, setServiceName] = useState("")
+  const [serviceQuantity, setServiceQuantity] = useState("1")
+  const [servicePrice, setServicePrice] = useState("")
   const [error, setError] = useState<string | null>(null)
   const picked = products.find((item) => String(item.id) === productId)
   const options = picked?.options
@@ -1192,6 +1270,14 @@ function LinesTab({
         .filter((item) => `${item.name} ${item.sku ?? ""}`.toLowerCase().includes(catalogQuery.trim().toLowerCase()))
         .slice(0, 12)
     : []
+  const query = serviceQuery.trim().toLowerCase()
+  const serviceGroups = services
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => `${group.title} ${item.name}`.toLowerCase().includes(query)),
+    }))
+    .filter((group) => group.items.length > 0)
+  const selectedService = services.flatMap((group) => group.items).find((item) => item.name === serviceName) ?? null
 
   function applyProduct(id: string) {
     setProductId(id)
@@ -1235,6 +1321,39 @@ function LinesTab({
     }
   }
 
+  function pickService(item: ServiceOffer) {
+    setServiceName(item.name)
+    setServicePrice(item.price)
+    setServiceQuantity("1")
+    setError(null)
+  }
+
+  async function addService() {
+    if (!selectedService) {
+      setError("Выберите услугу из каталога.")
+      return
+    }
+    setError(null)
+    try {
+      await api(`/api/orders/${order.id}/lines/`, {
+        body: {
+          name: selectedService.name,
+          quantity: serviceQuantity,
+          unit: selectedService.unit || undefined,
+          price: director && order.access.see_money ? servicePrice : undefined,
+        },
+        idempotencyKey,
+      })
+      setServiceName("")
+      setServicePrice("")
+      setServiceQuantity("1")
+      setIdempotencyKey(crypto.randomUUID())
+      reload()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Услуга не добавлена.")
+    }
+  }
+
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted">Сумма позиции считается на сервере: количество × цена. Итог заказа — сумма позиций, включая катафалк.</p>
@@ -1260,6 +1379,9 @@ function LinesTab({
               >
                 Убрать
               </Button>
+            ) : null}
+            {order.access.edit_lines ? (
+              <LineDraft key={`${line.id}-${line.quantity}-${line.price}`} line={line} order={order} director={director && order.access.see_money} reload={reload} />
             ) : null}
             {order.access.edit_logistics ? (
               <div className="mt-2 max-w-xs">
@@ -1310,7 +1432,7 @@ function LinesTab({
               </button>
             ))}
           </div>
-          {catalog.length === 0 ? <p className="text-sm text-muted">В каталоге ничего не найдено.</p> : null}
+          {catalogQuery.trim() && catalog.length === 0 ? <p className="text-sm text-muted">В каталоге ничего не найдено.</p> : null}
           {options?.colors?.length ? (
             <Field label="Цвет">
               <select className="flex h-10 w-full rounded-lg border border-line bg-white px-3 text-sm" value={color} onChange={(event) => setColor(event.target.value)}>
@@ -1361,6 +1483,51 @@ function LinesTab({
               </select>
             </Field>
           ) : null}
+        </div>
+      ) : null}
+      {director && order.access.add_lines ? (
+        <div className="space-y-3 rounded-lg border border-line bg-card p-3">
+          <p className="text-sm font-medium">Каталог услуг</p>
+          <Field label="Найти услугу">
+            <Input value={serviceQuery} onChange={(event) => setServiceQuery(event.target.value)} placeholder="Маршрут, бригада или пакет" />
+          </Field>
+          {servicesError ? <p className="text-sm text-amber">{servicesError}</p> : null}
+          {serviceGroups.map((group) => (
+            <div key={group.title} className="space-y-2">
+              <p className="text-sm text-muted">{group.title}</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {group.items.map((item) => (
+                  <button
+                    key={item.name}
+                    type="button"
+                    className={`rounded-lg border px-3 py-2 text-left text-sm ${item.name === serviceName ? "border-[#1f6b3a] bg-[#e7f0eb]" : "border-line bg-white"}`}
+                    onClick={() => pickService(item)}
+                  >
+                    <span className="block">{item.name}</span>
+                    <span className="text-muted">{item.unit === "км" ? `${formatMoney(item.price)} ₽/км` : `${formatMoney(item.price)} ₽`}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          {services.length > 0 && serviceGroups.length === 0 ? <p className="text-sm text-muted">В каталоге услуг ничего не найдено.</p> : null}
+          {selectedService ? (
+            <div className="grid gap-3 md:grid-cols-2">
+              <Field label={selectedService.unit === "км" ? "Километры" : "Количество"}>
+                <Input value={serviceQuantity} onChange={(event) => setServiceQuantity(event.target.value)} />
+              </Field>
+              {order.access.see_money ? (
+                <Field label={selectedService.unit === "км" ? "Цена за км" : "Цена"}>
+                  <Input value={servicePrice} onChange={(event) => setServicePrice(event.target.value)} />
+                </Field>
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-sm text-muted">Выберите услугу, затем укажите количество. Цену может изменить директор.</p>
+          )}
+          <Button variant="outline" onClick={() => void addService()}>
+            Добавить услугу
+          </Button>
         </div>
       ) : null}
       {order.access.edit_lines && order.access.see_money ? (
