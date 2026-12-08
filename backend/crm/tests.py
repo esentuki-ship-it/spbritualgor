@@ -1010,6 +1010,103 @@ class RoleAccessTests(APITestCase):
             1,
         )
 
+    def test_checkout_hides_the_form_until_the_director_opens_it(self):
+        from decimal import Decimal
+
+        from .models import Place, Product
+
+        product = Product.objects.create(
+            name="ТЕСТ Венок из каталога",
+            default_price=Decimal("13000.00"),
+            options={"heights": [{"name": "130 см", "price": "13000.00"}]},
+            is_test=True,
+        )
+        dispatcher = self.as_user(self.dispatcher)
+        logistician = self.as_user(self.admin)
+        director = self.as_user(self.director)
+        agent = self.as_user(self.agent)
+        draft = dispatcher.patch(
+            f"/api/orders/{self.own.id}/",
+            {"client_address": "ТЕСТ улица"},
+            format="json",
+        )
+        self.assertEqual(draft.status_code, 200, draft.data)
+        self.assertFalse(draft.data["checked_out"])
+        priced = dispatcher.post(
+            f"/api/orders/{self.own.id}/lines/",
+            {"product_id": product.id, "height": "130 см", "price": "1.00", "name": "Другое"},
+            format="json",
+        )
+        self.assertEqual(priced.status_code, 201, priced.data)
+        self.assertEqual(priced.data["name"], "ТЕСТ Венок из каталога (130 см)")
+        self.assertEqual(priced.data["price"], "13000.00")
+        free = dispatcher.post(
+            f"/api/orders/{self.own.id}/lines/",
+            {"name": "Своя позиция", "quantity": "1", "price": "10.00"},
+            format="json",
+        )
+        self.assertEqual(free.status_code, 400)
+        refused = agent.post(f"/api/orders/{self.own.id}/finish/", {}, format="json")
+        self.assertEqual(refused.status_code, 403)
+        finished = dispatcher.post(f"/api/orders/{self.own.id}/finish/", {}, format="json")
+        self.assertEqual(finished.status_code, 200, finished.data)
+        self.assertTrue(finished.data["checked_out"])
+        self.assertFalse(finished.data["access"]["edit_summary"])
+        self.assertFalse(finished.data["access"]["edit_lines"])
+        self.assertFalse(finished.data["access"]["add_lines"])
+        self.assertTrue(finished.data["access"]["request_change"])
+        self.assertTrue(finished.data["access"]["edit_logistics"])
+        locked = dispatcher.patch(
+            f"/api/orders/{self.own.id}/",
+            {"client_address": "ТЕСТ другой адрес"},
+            format="json",
+        )
+        self.assertEqual(locked.status_code, 403)
+        self.assertEqual(logistician.post(f"/api/orders/{self.own.id}/lines/", {"product_id": product.id, "height": "130 см"}, format="json").status_code, 403)
+        asked = logistician.post(
+            f"/api/orders/{self.own.id}/change-request/",
+            {"text": "ТЕСТ. Поменять венок"},
+            format="json",
+        )
+        self.assertEqual(asked.status_code, 201, asked.data)
+        closed = director.patch(
+            f"/api/orders/{self.own.id}/",
+            {"client_address": "ТЕСТ правка директора"},
+            format="json",
+        )
+        self.assertEqual(closed.status_code, 403)
+        self.assertEqual(dispatcher.post(f"/api/orders/{self.own.id}/editing/", {"open": True}, format="json").status_code, 403)
+        opened = director.post(f"/api/orders/{self.own.id}/editing/", {"open": True}, format="json")
+        self.assertEqual(opened.status_code, 200, opened.data)
+        self.assertTrue(opened.data["editing_open"])
+        self.assertTrue(opened.data["access"]["edit_lines"])
+        self.assertFalse(logistician.get(f"/api/orders/{self.own.id}/").data["access"]["edit_lines"])
+        edited = director.patch(
+            f"/api/orders/{self.own.id}/",
+            {"client_address": "ТЕСТ правка директора"},
+            format="json",
+        )
+        self.assertEqual(edited.status_code, 200, edited.data)
+        added = director.post(
+            f"/api/orders/{self.own.id}/lines/",
+            {"product_id": product.id, "height": "130 см", "price": "1.00"},
+            format="json",
+        )
+        self.assertEqual(added.status_code, 201, added.data)
+        self.assertEqual(added.data["price"], "1.00")
+        removed = director.delete(f"/api/orders/{self.own.id}/lines/{priced.data['id']}/")
+        self.assertEqual(removed.status_code, 204)
+        shut = director.post(f"/api/orders/{self.own.id}/editing/", {"open": False}, format="json")
+        self.assertEqual(shut.status_code, 200, shut.data)
+        self.assertFalse(shut.data["editing_open"])
+        self.assertEqual(
+            director.patch(f"/api/orders/{self.own.id}/", {"comment": "ТЕСТ снова"}, format="json").status_code,
+            403,
+        )
+        morgue = Place.objects.create(name="ТЕСТ Морг правки", is_morgue=True, is_test=True)
+        morgue_change = agent.patch(f"/api/orders/{self.own.id}/", {"morgue_id": morgue.id}, format="json")
+        self.assertEqual(morgue_change.status_code, 403)
+
     def test_director_report_colors_orders_and_hides_them_from_other_roles(self):
         from django.utils import timezone
 
@@ -2544,13 +2641,13 @@ class RoleAccessTests(APITestCase):
         from .morgue_import import morgue_rows
 
         rows = morgue_rows()
-        self.assertEqual(len(rows), 38)
+        self.assertEqual(len(rows), 39)
         self.assertTrue(all(set(row) == {"name", "address"} for row in rows))
         Place.objects.filter(is_morgue=True, is_test=False).delete()
         first = StringIO()
         call_command("import_morgues", stdout=first)
         text = first.getvalue()
-        self.assertIn("добавлено: 38", text)
+        self.assertIn("добавлено: 39", text)
         self.assertIn("взяты только название и адрес", text)
         same_name = Place.objects.filter(name="Городское патологоанатомическое бюро", is_morgue=True)
         self.assertEqual(set(same_name.values_list("address", flat=True)), {"Красина, 10в", "Костюшко, 2м"})
@@ -2562,7 +2659,9 @@ class RoleAccessTests(APITestCase):
         second = StringIO()
         call_command("import_morgues", stdout=second)
         self.assertIn("добавлено: 0", second.getvalue())
-        self.assertIn("пропущено: 38", second.getvalue())
+        self.assertIn("пропущено: 39", second.getvalue())
+        hospital = Place.objects.get(name="Городская больница №26", is_morgue=True)
+        self.assertEqual(hospital.address, "Костюшко, 2")
 
     def test_import_catalog_folder_matches_sku(self):
         import json

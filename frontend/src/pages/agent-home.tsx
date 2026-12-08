@@ -1694,6 +1694,9 @@ export function AgentOrderPage() {
             <p>Телефон: {card.phone_hidden ? "номер скрыт, его оставил диспетчер" : card.customer_phone || "не указан"}</p>
             <p>Дата рождения: {card.deceased?.birth_date ? formatDay(card.deceased.birth_date) : "не указана"}</p>
             <p>Дата смерти: {card.deceased?.death_date ? formatDay(card.deceased.death_date) : "не указана"}</p>
+            {card.checked_out ? (
+              <p>Морг: {card.morgue ? (card.morgue.address ? `${card.morgue.name} — ${card.morgue.address}` : card.morgue.name) : "не выбран"}</p>
+            ) : (
             <label className="block">
               Морг
               <select
@@ -1715,6 +1718,7 @@ export function AgentOrderPage() {
                 ))}
               </select>
             </label>
+            )}
             {card.burial_label ? <p>Захоронение: {card.burial_label}</p> : null}
             {card.client_address ? <p>Адрес: {card.client_address}</p> : null}
             {card.route ? <p>Маршрут: {card.route}</p> : null}

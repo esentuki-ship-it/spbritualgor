@@ -576,6 +576,8 @@ class Order(TimeStamped):
     )
     cancel_reason = models.TextField("причина отмены", blank=True)
     first_contact = models.TextField("первое общение", blank=True)
+    checked_out = models.BooleanField("заказ оформлен", default=False)
+    editing_open = models.BooleanField("открыт для правки директором", default=False)
     accepted_at = models.DateTimeField("когда приняли", null=True, blank=True)
     accepted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

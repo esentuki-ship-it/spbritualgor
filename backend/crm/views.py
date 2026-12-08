@@ -109,6 +109,7 @@ from .services import (
     expire_unaccepted,
     find_phone_matches,
     funnel_for_source,
+    catalog_line_price,
     log_change,
     log_diff,
     move_stage,
@@ -1188,10 +1189,32 @@ class OrderLineListCreateView(APIView):
         order = order_or_404(request.user, order_pk)
         if agent_only(request.user):
             raise PermissionDenied(AGENT_ORDER_LOCKED)
-        elif not order_access(request.user, order)["edit_lines"]:
+        elif not order_access(request.user, order)["add_lines"]:
             raise PermissionDenied("Состав этого заказа менять нельзя.")
         else:
-            data = request.data
+            data = request.data.copy()
+            if data.get("quantity") in (None, ""):
+                data["quantity"] = "1"
+            product_id = data.get("product_id")
+            if product_id not in (None, ""):
+                from .models import Product
+
+                product = Product.objects.filter(pk=product_id, is_hidden=False).first()
+                if product is None:
+                    raise ValidationError({"product_id": "Товар не найден в каталоге."})
+                label, unit, price = catalog_line_price(product, data)
+                if not has_director_access(request.user):
+                    data["name"] = label
+                    data["price"] = str(price)
+                else:
+                    if not str(data.get("name") or "").strip():
+                        data["name"] = label
+                    if data.get("price") in (None, ""):
+                        data["price"] = str(price)
+                if not str(data.get("unit") or "").strip():
+                    data["unit"] = unit
+            elif not (has(request.user, Cap.LOGISTICS) or has_director_access(request.user)):
+                raise ValidationError({"product_id": "Позицию выбирают из каталога."})
 
         def callback():
             serializer = OrderLineSerializer(data=data, context={"request": request, "order": order})
@@ -1221,6 +1244,27 @@ class OrderLineDetailView(APIView):
         if not delivery_only:
             refresh_settlement(order, actor=request.user)
         return Response(OrderLineSerializer(line, context={"request": request}).data)
+
+    def delete(self, request, order_pk, pk):
+        order = order_or_404(request.user, order_pk)
+        if not order_access(request.user, order)["add_lines"]:
+            raise PermissionDenied("Состав этого заказа менять нельзя.")
+        line = get_object_or_404(order.lines, pk=pk)
+        label = f"{line.name} × {line.quantity}"
+        line_id = line.id
+        line.delete()
+        refresh_settlement(order, actor=request.user)
+        log_change(
+            actor=request.user,
+            entity_type="order_line",
+            entity_id=line_id,
+            field="deleted",
+            field_label="Состав",
+            old_value=label,
+            new_value="удалено",
+            order=order,
+        )
+        return Response(status=204)
 
 
 class AssignmentListCreateView(APIView):
@@ -2032,6 +2076,57 @@ class OrderCloseView(APIView):
             "tasks",
         ).get(pk=order.pk)
         return Response(OrderDetailSerializer(detail, context={"request": request}).data)
+
+
+class OrderFinishView(APIView):
+    def post(self, request, pk):
+        order = order_or_404(request.user, pk)
+        access = order_access(request.user, order)
+        if not access["finish_checkout"]:
+            raise PermissionDenied("Оформить заказ может тот, кто его заполняет.")
+        if order.checked_out:
+            raise ValidationError("Заказ уже оформлен.")
+        order.checked_out = True
+        order.editing_open = False
+        order.save(update_fields=["checked_out", "editing_open", "updated_at"])
+        log_change(
+            actor=request.user,
+            entity_type="order",
+            entity_id=order.id,
+            field="checked_out",
+            field_label="Оформление заказа",
+            old_value="черновик",
+            new_value="оформлен",
+            appeal=order.appeal,
+            order=order,
+        )
+        return Response(order_detail_payload(request, order))
+
+
+class OrderEditingView(APIView):
+    def post(self, request, pk):
+        order = order_or_404(request.user, pk)
+        if not has_director_access(request.user):
+            raise PermissionDenied("Открывает заказ для правки директор.")
+        opening = bool(request.data.get("open"))
+        if opening and not order.checked_out:
+            raise ValidationError("Сначала нажмите «Оформить заказ».")
+        if order.editing_open == opening:
+            return Response(order_detail_payload(request, order))
+        order.editing_open = opening
+        order.save(update_fields=["editing_open", "updated_at"])
+        log_change(
+            actor=request.user,
+            entity_type="order",
+            entity_id=order.id,
+            field="editing_open",
+            field_label="Редактирование заказа",
+            old_value="закрыто" if opening else "открыто",
+            new_value="открыто" if opening else "закрыто",
+            appeal=order.appeal,
+            order=order,
+        )
+        return Response(order_detail_payload(request, order))
 
 
 class OrderCheckoutView(APIView):

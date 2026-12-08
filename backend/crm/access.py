@@ -270,6 +270,12 @@ def sees_order_money(user, order):
     return has(user, Cap.OWN_PAYMENTS) and order.agent_id == user.id
 
 
+def order_form_locked(user, order):
+    if not order.checked_out:
+        return False
+    return not (order.editing_open and has_director_access(user))
+
+
 def order_access(user, order):
     see = can_see_order(user, order)
     own = order.agent_id == user.id
@@ -281,10 +287,12 @@ def order_access(user, order):
     dispatch = see and dispatch_desk(user)
     money = sees_order_money(user, order)
     closed = order.stage in {Order.Stage.COMPLETED, Order.Stage.CANCELLED}
+    locked = order_form_locked(user, order)
+    form = (write or intake or director_fill) and not locked
     return {
-        "edit_summary": write or intake or director_fill,
+        "edit_summary": form,
         "intake_only": intake and not write,
-        "edit_stage": write,
+        "edit_stage": write and not locked,
         "accept_order": intake,
         "take_appeal": (
             see
@@ -295,9 +303,13 @@ def order_access(user, order):
         ),
         "edit_logistics": logistics or dispatch,
         "mark_ready": dispatch,
-        "edit_lines": write,
-        "edit_contacts": write or intake or director_fill,
-        "edit_deceased": write or intake or director_fill,
+        "edit_lines": form and (write or director_fill),
+        "add_lines": form and (write or intake or director_fill),
+        "edit_contacts": form,
+        "edit_deceased": form,
+        "finish_checkout": see and not order.checked_out and (write or intake or director_fill),
+        "open_editing": see and has_director_access(user) and order.checked_out and not order.editing_open,
+        "close_editing": see and has_director_access(user) and order.editing_open,
         "see_money": money,
         "see_settlement": money,
         "edit_settlement": False,
@@ -305,11 +317,15 @@ def order_access(user, order):
             has(user, Cap.RECORD_ANY_PAYMENT) or (own and has(user, Cap.OWN_PAYMENTS))
         ),
         "confirm_payment": money and has(user, Cap.CONFIRM_PAYMENTS),
-        "set_discount": write,
+        "set_discount": write and not locked,
         "decide_approval": see and has(user, Cap.APPROVE),
         "handoff": logistics,
         "edit_documents": write and has(user, Cap.DOCUMENTS),
-        "request_change": (desk and see and own and not closed) or (dispatch and see and not closed),
+        "request_change": (
+            (desk and see and own and not closed)
+            or (dispatch and see and not closed)
+            or (logistics_desk(user) and see and not closed and order.checked_out)
+        ),
         "close_order": see and has(user, Cap.CLOSE_ORDER),
         "annul_order": see and has(user, Cap.ANNUL_ORDER),
         "delete_order": see and has(user, Cap.DELETE_ORDER),
@@ -383,6 +399,12 @@ def assert_agent_supplements(order, attrs):
         if field not in AGENT_SUPPLEMENTS:
             raise PermissionDenied(AGENT_ORDER_LOCKED)
         if field == "morgue":
+            if order.checked_out:
+                incoming = attrs[field]
+                incoming_id = None if incoming is None else getattr(incoming, "id", incoming)
+                if incoming_id != order.morgue_id:
+                    raise PermissionDenied(AGENT_ORDER_LOCKED)
+                attrs.pop(field)
             continue
         current = str(getattr(order, field) or "").strip()
         incoming = str(attrs[field] or "").strip()

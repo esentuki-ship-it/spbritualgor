@@ -1191,6 +1191,8 @@ class OrderSerializer(serializers.ModelSerializer):
             "cancellation_requested_at",
             "cancellation_requested_by",
             "comment",
+            "checked_out",
+            "editing_open",
             "is_test",
             "customer_name",
             "customer_phone",
@@ -1222,6 +1224,8 @@ class OrderSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             "number",
+            "checked_out",
+            "editing_open",
             "assembled_at",
             "transport_marked_at",
             "created_at",

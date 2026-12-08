@@ -43,6 +43,7 @@ export type OrderAccess = {
   edit_summary: boolean
   edit_logistics: boolean
   edit_lines: boolean
+  add_lines: boolean
   edit_contacts: boolean
   edit_deceased: boolean
   see_money: boolean
@@ -65,6 +66,9 @@ export type OrderAccess = {
   request_cancellation: boolean
   request_change: boolean
   mark_ready: boolean
+  finish_checkout: boolean
+  open_editing: boolean
+  close_editing: boolean
 }
 
 export type Meta = {
@@ -365,6 +369,8 @@ export type OrderListItem = {
 
 export type OrderDetail = OrderListItem & {
   comment: string
+  checked_out: boolean
+  editing_open: boolean
   cancel_reason: string
   first_contact: string
   accepted_at: string | null

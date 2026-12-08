@@ -243,7 +243,7 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
   const directions = useQuery<Page<CatalogItem>>(access.edit_summary ? "/api/directories/directions/" : null)
   const places = useQuery<Page<CatalogItem>>(access.edit_logistics ? "/api/directories/places/" : null)
   const morgueList = useQuery<{ morgues: Array<{ id: number; name: string; address?: string }> }>("/api/orders/checkout/")
-  const products = useQuery<Page<CatalogItem>>(access.edit_lines ? "/api/directories/products/" : null)
+  const products = useQuery<Page<CatalogItem>>(access.add_lines || access.edit_lines ? "/api/directories/products/" : null)
   const contractors = useQuery<Page<CatalogItem>>(access.edit_logistics ? "/api/directories/contractors/" : null)
   const vehicles = useQuery<Page<CatalogItem>>(access.edit_logistics ? "/api/directories/vehicles/" : null)
   const crews = useQuery<Page<CatalogItem>>(access.edit_logistics ? "/api/directories/crews/" : null)
@@ -541,7 +541,8 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
           {order.cancellation_state === "rejected" ? (
             <p className="mb-3 text-sm">Директор не аннулировал заказ. {order.cancellation_reason}</p>
           ) : null}
-          <fieldset disabled={!access.edit_summary} className="grid gap-3 md:grid-cols-2 disabled:opacity-80">
+          {access.edit_summary ? (
+          <fieldset className="grid gap-3 md:grid-cols-2">
             <Field label="Email">
               <Input value={email} onChange={(event) => setEmail(event.target.value)} />
             </Field>
@@ -698,6 +699,9 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
               </Field>
             </div>
           </fieldset>
+          ) : (
+            <LockedOrderFacts order={order} />
+          )}
         </TabsContent>
         <TabsContent value="contacts">
           <ContactsTab order={order} reload={reload} />
@@ -844,12 +848,71 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
             </Button>
           </>
         ) : null}
+        {access.finish_checkout ? (
+          <Button
+            disabled={pending}
+            onClick={() => {
+              setError(null)
+              setPending(true)
+              void api(`/api/orders/${order.id}/finish/`, { method: "POST", body: {} })
+                .then(() => {
+                  setSaved("Заказ оформлен. Форма скрыта, правки идут запросом директору.")
+                  reload()
+                })
+                .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Заказ не оформлен."))
+                .finally(() => setPending(false))
+            }}
+          >
+            {pending ? "Оформляю…" : "Оформить заказ"}
+          </Button>
+        ) : null}
+        {access.open_editing ? (
+          <Button
+            disabled={pending}
+            onClick={() => {
+              setError(null)
+              setPending(true)
+              void api(`/api/orders/${order.id}/editing/`, { method: "POST", body: { open: true } })
+                .then(() => {
+                  setSaved("Заказ открыт для редактирования.")
+                  reload()
+                })
+                .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Заказ не открыт."))
+                .finally(() => setPending(false))
+            }}
+          >
+            Открыть заказ для редактирования
+          </Button>
+        ) : null}
+        {access.close_editing ? (
+          <Button
+            variant="outline"
+            disabled={pending}
+            onClick={() => {
+              setError(null)
+              setPending(true)
+              void api(`/api/orders/${order.id}/editing/`, { method: "POST", body: { open: false } })
+                .then(() => {
+                  setSaved("Редактирование закрыто.")
+                  reload()
+                })
+                .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Редактирование не закрыто."))
+                .finally(() => setPending(false))
+            }}
+          >
+            Закрыть редактирование
+          </Button>
+        ) : null}
         {access.edit_summary ? (
           <Button disabled={pending} onClick={() => void save(false)}>
             {pending ? "Сохраняю…" : "Сохранить заказ"}
           </Button>
         ) : (
-          <p className="text-sm text-muted">Для этой роли карточка открыта для просмотра.</p>
+          <p className="text-sm text-muted">
+            {order.checked_out
+              ? "Заказ оформлен. Агент, диспетчер и логист правят его запросом директору."
+              : "Для этой роли карточка открыта для просмотра."}
+          </p>
         )}
         {access.close_order && order.stage !== "cancelled" ? (
           <Button
@@ -1072,6 +1135,30 @@ function DeceasedTab({ order, reload }: { order: OrderDetail; reload: () => void
   )
 }
 
+function LockedOrderFacts({ order }: { order: OrderDetail }) {
+  const rows = [
+    ["Заказчик", order.customer_name || "не указан"],
+    ["Телефон", order.phone_hidden ? "номер скрыт" : order.customer_phone || "не указан"],
+    ["Усопший", order.deceased?.full_name || order.deceased_name || "не указан"],
+    ["Адрес", order.client_address || "не указан"],
+    ["Морг", order.morgue ? (order.morgue.address ? `${order.morgue.name} — ${order.morgue.address}` : order.morgue.name) : "не выбран"],
+    ["Доставка принадлежностей", formatDateTime(order.belongings_delivery_at)],
+    ["Отъезд на прощание", formatDateTime(order.farewell_departure_at)],
+    ["Комментарий", order.comment || "нет"],
+  ]
+  return (
+    <div className="space-y-2 text-sm">
+      <p className="text-muted">Оформление заказа скрыто. Чтобы снова менять поля и состав, директор открывает заказ.</p>
+      {rows.map(([label, value]) => (
+        <p key={label}>
+          <span className="text-muted">{label}: </span>
+          {value}
+        </p>
+      ))}
+    </div>
+  )
+}
+
 function LinesTab({
   order,
   products,
@@ -1091,15 +1178,33 @@ function LinesTab({
   const [unit, setUnit] = useState("")
   const [price, setPrice] = useState("")
   const [contractorId, setContractorId] = useState("")
+  const [catalogQuery, setCatalogQuery] = useState("")
+  const [color, setColor] = useState("")
+  const [height, setHeight] = useState("")
+  const [size, setSize] = useState("")
+  const [length, setLength] = useState("")
+  const [inscription, setInscription] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const picked = products.find((item) => String(item.id) === productId)
+  const options = picked?.options
+  const catalog = catalogQuery.trim()
+    ? products
+        .filter((item) => `${item.name} ${item.sku ?? ""}`.toLowerCase().includes(catalogQuery.trim().toLowerCase()))
+        .slice(0, 12)
+    : []
 
   function applyProduct(id: string) {
     setProductId(id)
+    setColor("")
+    setHeight("")
+    setSize("")
+    setLength("")
+    setInscription("")
     const product = products.find((item) => String(item.id) === id)
     if (!product) return
-    if (!name) setName(product.name)
-    if (!unit) setUnit(product.unit ?? "")
-    if (!price && product.default_price) setPrice(product.default_price)
+    setName(product.name)
+    setUnit(product.unit ?? "")
+    if (product.default_price) setPrice(product.default_price)
   }
 
   async function add() {
@@ -1111,7 +1216,12 @@ function LinesTab({
           name,
           quantity,
           unit,
-          price: price === "" ? undefined : price,
+          price: order.access.see_money && price !== "" ? price : undefined,
+          color: color || undefined,
+          height: height || undefined,
+          size: size || undefined,
+          length: length || undefined,
+          inscription: inscription || undefined,
           contractor_id: contractorId ? Number(contractorId) : null,
         },
         idempotencyKey,
@@ -1128,7 +1238,7 @@ function LinesTab({
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted">Сумма позиции считается на сервере: количество × цена. Итог заказа — сумма позиций, включая катафалк.</p>
-      {!order.access.edit_lines && order.access.request_change ? (
+      {!order.access.add_lines && order.access.request_change ? (
         <p className="text-sm text-muted">Состав заказа меняется запросом директору на вкладке «Сводка».</p>
       ) : null}
       {order.lines.map((line) => (
@@ -1140,6 +1250,17 @@ function LinesTab({
             </p>
             <p className="text-sm text-muted">{line.contractor?.name || "Исполнитель не указан"}</p>
             {line.delivery_label ? <p className="text-sm text-muted">Доставка: {line.delivery_label}</p> : null}
+            {order.access.add_lines ? (
+              <Button
+                className="mt-2"
+                variant="outline"
+                onClick={() =>
+                  void api(`/api/orders/${order.id}/lines/${line.id}/`, { method: "DELETE" }).then(reload)
+                }
+              >
+                Убрать
+              </Button>
+            ) : null}
             {order.access.edit_logistics ? (
               <div className="mt-2 max-w-xs">
                 <ChoiceSelect
@@ -1166,7 +1287,83 @@ function LinesTab({
         </div>
       ))}
       {order.lines.length === 0 ? <Empty title="Состав пуст" text="Добавьте товар или услугу. Цену можно не указывать." /> : null}
-      {order.access.edit_lines ? (
+      {order.access.add_lines ? (
+        <div className="space-y-3 rounded-lg border border-line bg-card p-3">
+          <p className="text-sm font-medium">Каталог</p>
+          <Field label="Найти товар">
+            <Input value={catalogQuery} onChange={(event) => setCatalogQuery(event.target.value)} placeholder="Название или артикул" />
+          </Field>
+          <Field label="Количество">
+            <Input value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+          </Field>
+          {!catalogQuery.trim() ? <p className="text-sm text-muted">Введите название, чтобы выбрать позицию из каталога.</p> : null}
+          <div className="grid gap-2 sm:grid-cols-2">
+            {catalog.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`rounded-lg border px-3 py-2 text-left text-sm ${String(item.id) === productId ? "border-[#1f6b3a] bg-[#e7f0eb]" : "border-line bg-white"}`}
+                onClick={() => applyProduct(String(item.id))}
+              >
+                <span className="block">{item.name}</span>
+                <span className="text-muted">{item.default_price ? `${formatMoney(item.default_price)} ₽` : "цена в карточке"}</span>
+              </button>
+            ))}
+          </div>
+          {catalog.length === 0 ? <p className="text-sm text-muted">В каталоге ничего не найдено.</p> : null}
+          {options?.colors?.length ? (
+            <Field label="Цвет">
+              <select className="flex h-10 w-full rounded-lg border border-line bg-white px-3 text-sm" value={color} onChange={(event) => setColor(event.target.value)}>
+                <option value="">Выберите</option>
+                {options.colors.map((item) => (
+                  <option key={item} value={item}>{item}</option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
+          {options?.heights?.length ? (
+            <Field label="Высота">
+              <select className="flex h-10 w-full rounded-lg border border-line bg-white px-3 text-sm" value={height} onChange={(event) => setHeight(event.target.value)}>
+                <option value="">Выберите</option>
+                {options.heights.map((item) => (
+                  <option key={item.name} value={item.name}>{item.name} · {formatMoney(item.price)} ₽</option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
+          {options?.sizes?.length ? (
+            <Field label="Полнота">
+              <select className="flex h-10 w-full rounded-lg border border-line bg-white px-3 text-sm" value={size} onChange={(event) => setSize(event.target.value)}>
+                <option value="">Выберите</option>
+                {options.sizes.map((item) => (
+                  <option key={item.name} value={item.name}>{item.name} · {formatMoney(item.price)} ₽</option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
+          {options?.lengths?.length ? (
+            <Field label="Длина">
+              <select className="flex h-10 w-full rounded-lg border border-line bg-white px-3 text-sm" value={length} onChange={(event) => setLength(event.target.value)}>
+                <option value="">Выберите</option>
+                {options.lengths.map((item) => (
+                  <option key={item} value={item}>{item}</option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
+          {options?.inscriptions?.length ? (
+            <Field label="Надпись">
+              <select className="flex h-10 w-full rounded-lg border border-line bg-white px-3 text-sm" value={inscription} onChange={(event) => setInscription(event.target.value)}>
+                <option value="">Выберите</option>
+                {options.inscriptions.map((item) => (
+                  <option key={item} value={item}>{item}</option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
+        </div>
+      ) : null}
+      {order.access.edit_lines && order.access.see_money ? (
       <div className="grid gap-3 md:grid-cols-2">
         <Field label="Из справочника">
           <RefSelect value={productId} onChange={applyProduct} items={products} emptyLabel="Без справочника" />
@@ -1191,9 +1388,9 @@ function LinesTab({
       </div>
       ) : null}
       <FormError message={error} />
-      {order.access.edit_lines ? (
+      {order.access.add_lines ? (
         <Button variant="outline" onClick={() => void add()}>
-          Добавить позицию
+          Добавить из каталога
         </Button>
       ) : null}
     </div>

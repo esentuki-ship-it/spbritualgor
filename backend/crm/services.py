@@ -1299,6 +1299,8 @@ def submit_agent_checkout(actor, data):
     order.pay_when = pay_when
     order.pay_coverage = pay_coverage
     order.related_order = related
+    order.checked_out = True
+    order.editing_open = False
     order.save(
         update_fields=[
             "morgue",
@@ -1312,6 +1314,8 @@ def submit_agent_checkout(actor, data):
             "pay_when",
             "pay_coverage",
             "related_order",
+            "checked_out",
+            "editing_open",
             "updated_at",
         ]
     )
