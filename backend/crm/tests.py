@@ -2727,7 +2727,7 @@ class RoleAccessTests(APITestCase):
         )
         self.assertEqual(old_pay.status_code, 400)
 
-    def test_import_morgues_keeps_only_name_and_address(self):
+    def test_import_morgues_replaces_the_old_list(self):
         from io import StringIO
 
         from django.core.management import call_command
@@ -2736,27 +2736,48 @@ class RoleAccessTests(APITestCase):
         from .morgue_import import morgue_rows
 
         rows = morgue_rows()
-        self.assertEqual(len(rows), 39)
+        names = [row["name"] for row in rows]
+        self.assertEqual(len(names), 37)
+        self.assertEqual(len(set(names)), 37)
+        self.assertEqual(names[0], "Сантьяго де куба 7 Областная 122")
+        self.assertEqual(names[-1], "ГБ 40 Сестрорецк")
         self.assertTrue(all(set(row) == {"name", "address"} for row in rows))
-        Place.objects.filter(is_morgue=True, is_test=False).delete()
+        old = Place.objects.create(name="Городская больница №26", address="Костюшко, 2", is_morgue=True)
+        used = Place.objects.create(name="Старый морг", address="ТЕСТ старый адрес", is_morgue=True)
+        self.own.morgue = used
+        self.own.save(update_fields=["morgue"])
         first = StringIO()
         call_command("import_morgues", stdout=first)
         text = first.getvalue()
-        self.assertIn("добавлено: 39", text)
+        self.assertIn("добавлено: 0", text)
+        self.assertIn("уже были: 37", text)
+        self.assertIn("убрано: 1", text)
+        self.assertIn("оставлено в заказах: 1", text)
         self.assertIn("взяты только название и адрес", text)
-        same_name = Place.objects.filter(name="Городское патологоанатомическое бюро", is_morgue=True)
-        self.assertEqual(set(same_name.values_list("address", flat=True)), {"Красина, 10в", "Костюшко, 2м"})
+        self.assertFalse(Place.objects.filter(pk=old.pk).exists())
+        used.refresh_from_db()
+        self.assertFalse(used.is_morgue)
+        self.own.refresh_from_db()
+        self.assertEqual(self.own.morgue_id, used.id)
+        self.assertEqual(
+            set(Place.objects.filter(is_morgue=True, is_test=False).values_list("name", flat=True)),
+            set(names),
+        )
         listed = self.as_user(self.agent).get("/api/orders/checkout/")
         self.assertEqual(listed.status_code, 200, listed.data)
-        match = next(row for row in listed.data["morgues"] if row["name"] == "Морг НИИ им. Джанелидзе")
-        self.assertEqual(match["address"], "Будапештская, 3")
+        listed_names = {row["name"] for row in listed.data["morgues"]}
+        self.assertTrue(set(names) <= listed_names)
+        self.assertNotIn("Городская больница №26", listed_names)
+        self.assertNotIn("Старый морг", listed_names)
+        self.assertNotIn("Морг НИИ им. Джанелидзе", listed_names)
+        match = next(row for row in listed.data["morgues"] if row["name"] == "НИИ Джанелидз")
+        self.assertEqual(match["address"], "")
         self.assertEqual(set(match), {"id", "name", "address"})
         second = StringIO()
         call_command("import_morgues", stdout=second)
         self.assertIn("добавлено: 0", second.getvalue())
-        self.assertIn("пропущено: 39", second.getvalue())
-        hospital = Place.objects.get(name="Городская больница №26", is_morgue=True)
-        self.assertEqual(hospital.address, "Костюшко, 2")
+        self.assertIn("убрано: 0", second.getvalue())
+        self.assertIn("оставлено в заказах: 0", second.getvalue())
 
     def test_import_catalog_folder_matches_sku(self):
         import json

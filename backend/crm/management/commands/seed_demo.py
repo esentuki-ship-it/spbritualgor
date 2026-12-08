@@ -44,8 +44,8 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         from crm.morgue_import import import_morgues
 
-        added, skipped = import_morgues()
-        self.stdout.write(f"морги: добавлено {added}, уже были {skipped}")
+        result = import_morgues()
+        self.stdout.write(f"морги: добавлено {result['added']}, уже были {result['kept']}")
         if User.objects.filter(username="demo").exists():
             self.stdout.write("Демо-данные уже есть, повторно не создаю.")
             return

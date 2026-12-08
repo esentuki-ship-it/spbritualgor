@@ -4,10 +4,12 @@ from crm.morgue_import import import_morgues
 
 
 class Command(BaseCommand):
-    help = "Добавляет морги из списка: только название и адрес."
+    help = "Заменяет список моргов на список из файла: только название и адрес."
 
     def handle(self, *args, **options):
-        added, skipped = import_morgues()
-        self.stdout.write(f"добавлено: {added}")
-        self.stdout.write(f"пропущено: {skipped}")
+        result = import_morgues()
+        self.stdout.write(f"добавлено: {result['added']}")
+        self.stdout.write(f"уже были: {result['kept']}")
+        self.stdout.write(f"убрано: {result['removed']}")
+        self.stdout.write(f"оставлено в заказах: {result['kept_on_orders']}")
         self.stdout.write("взяты только название и адрес")
