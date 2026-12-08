@@ -182,11 +182,14 @@ function pricedOptions(rows?: Array<{ name: string; price: string }>) {
   return [...(rows || [])].sort((left, right) => moneyRank(right.price) - moneyRank(left.price) || left.name.localeCompare(right.name, "ru"))
 }
 
-function priceRank(item: CatalogItem) {
+function shownPrice(item: CatalogItem) {
   const sizes = item.options?.sizes || []
   const heights = item.options?.heights || []
-  const shown = sizes.find((row) => row.name === "Стандарт")?.price || sizes[0]?.price || heights[0]?.price || item.default_price
-  return moneyRank(shown)
+  return sizes.find((row) => row.name === "Стандарт")?.price || sizes[0]?.price || heights[0]?.price || item.default_price
+}
+
+function priceRank(item: CatalogItem) {
+  return moneyRank(shownPrice(item))
 }
 
 const sectionsOrder = [
@@ -447,6 +450,7 @@ export function AgentDesk() {
       ? requested
       : "home"
   const sectionParam = params.get("section")
+  const productParam = params.get("product")
   const [cart, setCart] = useState<CartLine[]>(() => loadCart())
 
   function updateCart(next: CartLine[]) {
@@ -461,10 +465,11 @@ export function AgentDesk() {
     updateCart(next)
   }
 
-  function open(next: Screen, section?: string) {
+  function open(next: Screen, section?: string, product?: string) {
     const search = new URLSearchParams()
     if (next !== "home") search.set("screen", next)
     if (section) search.set("section", section)
+    if (product) search.set("product", product)
     setParams(search, { replace: false })
   }
 
@@ -500,6 +505,7 @@ export function AgentDesk() {
       compactBack={screen === "services"}
       onBack={() => {
         if (screen === "checkout") open("cart")
+        else if (screen === "goods" && productParam) open("goods", sectionParam ?? undefined)
         else if (screen === "goods" && sectionParam) open("goods")
         else open("home")
       }}
@@ -511,7 +517,9 @@ export function AgentDesk() {
       {screen === "goods" ? (
         <GoodsCatalog
           sectionId={sectionParam}
+          productId={productParam}
           onSection={(id) => open("goods", id)}
+          onProduct={(id) => open("goods", sectionParam ?? undefined, id)}
           onBack={() => open("goods")}
           onAdd={addToCart}
         />
@@ -625,12 +633,16 @@ function Strip({ label, art, onClick }: { label: string; art: ReactNode; onClick
 
 function GoodsCatalog({
   sectionId,
+  productId,
   onSection,
+  onProduct,
   onBack,
   onAdd,
 }: {
   sectionId: string | null
+  productId: string | null
   onSection: (id: string) => void
+  onProduct: (id: string) => void
   onBack: () => void
   onAdd: (item: Omit<CartLine, "quantity">) => void | Promise<void>
 }) {
@@ -645,10 +657,13 @@ function GoodsCatalog({
       <SectionGoods
         section={current}
         goods={goods}
+        productId={productId}
         loading={products.loading}
         error={products.error}
         onRetry={() => void products.reload()}
         onBack={onBack}
+        onClose={() => onSection(String(current.id))}
+        onProduct={onProduct}
         onAdd={onAdd}
       />
     )
@@ -679,18 +694,24 @@ function GoodsCatalog({
 function SectionGoods({
   section,
   goods,
+  productId,
   loading,
   error,
   onRetry,
   onBack,
+  onClose,
+  onProduct,
   onAdd,
 }: {
   section: Section
   goods: CatalogItem[]
+  productId: string | null
   loading: boolean
   error: string | null
   onRetry: () => void
   onBack: () => void
+  onClose: () => void
+  onProduct: (id: string) => void
   onAdd: (item: Omit<CartLine, "quantity">) => void | Promise<void>
 }) {
   const groups = section.groups ?? []
@@ -701,6 +722,21 @@ function SectionGoods({
   const visible = (chosen ? goods.filter((item) => item.group === chosen.id) : goods)
     .slice()
     .sort((left, right) => priceRank(right) - priceRank(left) || left.name.localeCompare(right.name, "ru"))
+  const opened = productId ? goods.find((item) => String(item.id) === productId) ?? null : null
+  if (productId) {
+    return (
+      <div className="space-y-3">
+        <button type="button" className="text-sm text-[#666] underline" onClick={onClose}>
+          К списку
+        </button>
+        {loading ? <Loading /> : null}
+        {error ? <LoadError message={error} onRetry={onRetry} /> : null}
+        {!loading && !opened ? <PlainNote title="Товар не найден" text="Вернитесь к списку раздела." /> : null}
+        {opened ? <CatalogProductCard item={opened} onAdd={onAdd} onNotice={setNotice} /> : null}
+        <FormSaved message={notice} />
+      </div>
+    )
+  }
   return (
     <div className="space-y-3">
       <button type="button" className="text-sm text-[#666] underline" onClick={onBack}>
@@ -746,9 +782,31 @@ function SectionGoods({
         <PlainNote title="В разделе пока нет позиций" text="Состав и цены задаёт администратор-логист." />
       ) : null}
       <FormSaved message={notice} />
-      {(chosen || groups.length === 0 ? visible : []).map((item) => (
-          <CatalogProductCard key={item.id} item={item} onAdd={onAdd} onNotice={setNotice} />
-      ))}
+      {(chosen || groups.length === 0 ? visible : []).map((item) => {
+        const price = shownPrice(item)
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onProduct(String(item.id))}
+            className="flex w-full items-center gap-3 overflow-hidden rounded-2xl bg-white p-3 text-left shadow-[0_1px_4px_rgba(0,0,0,0.05)]"
+          >
+            {item.image ? (
+              <img src={item.image} alt="" className="size-16 shrink-0 rounded-lg bg-white object-contain" />
+            ) : (
+              <span className="flex size-16 shrink-0 items-center justify-center rounded-lg border border-[#e4e0d6] bg-[#f7f4ee] text-center text-[10px] leading-tight text-[#8a8a8a]">Нет фото</span>
+            )}
+            <span className="min-w-0 grow">
+              {item.sku ? <span className="block text-xs text-[#8a8a8a]">Артикул: {item.sku}</span> : null}
+              <span className="block font-medium">{item.name}</span>
+              <span className="block text-sm text-[#888]">
+                {price ? `${formatMoney(price)} ₽` : "Цена не указана"}
+                {item.unit ? ` · ${item.unit}` : ""}
+              </span>
+            </span>
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -762,6 +820,53 @@ function OptionChip({ label, on, onPick }: { label: string; on: boolean; onPick:
     >
       {label}
     </button>
+  )
+}
+
+function PhotoZoom({ name, src, onClose }: { name: string; src: string; onClose: () => void }) {
+  const [scale, setScale] = useState(1)
+  return (
+    <div
+      className="fixed inset-0 z-50 flex flex-col bg-black text-white outline-none"
+      role="dialog"
+      aria-modal="true"
+      aria-label={name}
+      tabIndex={-1}
+      autoFocus
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onClose()
+      }}
+    >
+      <div className="flex items-center justify-between gap-3 px-3 py-2">
+        <p className="min-w-0 truncate text-sm">{name}</p>
+        <button type="button" className="shrink-0 rounded-xl bg-white px-3 py-1.5 text-sm text-[#111]" onClick={onClose}>
+          Закрыть
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto">
+        <div className="flex min-h-full w-max min-w-full items-center justify-center p-2">
+          <img src={src} alt={name} className="max-w-none" style={{ height: `${85 * scale}vh` }} />
+        </div>
+      </div>
+      <div className="flex justify-center gap-2 px-3 py-3">
+        <button
+          type="button"
+          className="rounded-xl bg-white px-3 py-2 text-sm text-[#111] disabled:opacity-40"
+          disabled={scale <= 1}
+          onClick={() => setScale((value) => Math.max(1, value - 0.5))}
+        >
+          Меньше
+        </button>
+        <button
+          type="button"
+          className="rounded-xl bg-white px-3 py-2 text-sm text-[#111] disabled:opacity-40"
+          disabled={scale >= 3}
+          onClick={() => setScale((value) => Math.min(3, value + 0.5))}
+        >
+          Крупнее
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -786,6 +891,7 @@ function CatalogProductCard({
   const [size, setSize] = useState(rawSizes.find((row) => row.name === "Стандарт")?.name || rawSizes[0]?.name || "")
   const [height, setHeight] = useState(rawHeights[0]?.name || "")
   const [inscription, setInscription] = useState(inscriptions[0] || "")
+  const [photoOpen, setPhotoOpen] = useState(false)
   const chosenPrice =
     sizes.find((row) => row.name === size)?.price ||
     heights.find((row) => row.name === height)?.price ||
@@ -800,7 +906,17 @@ function CatalogProductCard({
   const titled = picked.length ? `${item.name} (${picked.join(", ")})` : item.name
   return (
     <article className="overflow-hidden rounded-2xl bg-white shadow-[0_1px_4px_rgba(0,0,0,0.05)]">
-      {item.image ? <img src={item.image} alt={item.name} className="h-44 w-full bg-white object-contain" /> : null}
+      {item.image ? (
+        <button
+          type="button"
+          className="block w-full bg-white"
+          aria-label={`Увеличить фото: ${item.name}`}
+          onClick={() => setPhotoOpen(true)}
+        >
+          <img src={item.image} alt={item.name} className="h-56 w-full object-contain" />
+          <span className="block pb-2 text-center text-xs text-[#8a8a8a]">Нажмите, чтобы увеличить</span>
+        </button>
+      ) : null}
       <div className="space-y-1 px-4 py-3">
         {item.sku ? <p className="text-xs text-[#8a8a8a]">Артикул: {item.sku}</p> : null}
         <p className="font-medium">{item.name}</p>
@@ -888,6 +1004,9 @@ function CatalogProductCard({
           В корзину
         </button>
       </div>
+      {item.image && photoOpen ? (
+        <PhotoZoom name={item.name} src={item.image} onClose={() => setPhotoOpen(false)} />
+      ) : null}
     </article>
   )
 }
