@@ -2408,7 +2408,7 @@ class RoleAccessTests(APITestCase):
         for section_id, section_prices in by_section.items():
             self.assertEqual(section_prices, sorted(section_prices, reverse=True), section_id)
         catalog_products = Product.objects.filter(section__isnull=False)
-        self.assertEqual(catalog_products.filter(is_hidden=False).count(), 387)
+        self.assertEqual(catalog_products.filter(is_hidden=False).count(), 396)
         self.assertEqual(
             set(catalog_products.filter(is_hidden=True).values_list("sku", flat=True)),
             {"УП-1", "Виэ-б/н"},
@@ -2429,12 +2429,25 @@ class RoleAccessTests(APITestCase):
                 "Венки из живых цветов",
                 "Одежда ритуальная",
                 "Текстиль в гроб",
+                "Фурнитура",
             },
         )
         self.assertEqual(
             set(Product.objects.filter(section__name="Текстиль в гроб").values_list("group__name", flat=True)),
             {"Комплекты"},
         )
+        furniture = Product.objects.filter(section__name="Фурнитура", is_hidden=False)
+        self.assertEqual(furniture.count(), 9)
+        latch = furniture.get(sku="РЗ-002")
+        self.assertEqual(latch.name, "Защелка для гроба металлическая")
+        self.assertEqual(str(latch.default_price), "300.00")
+        self.assertEqual(latch.image, "/catalog/furnitura/zaschelka.jpg")
+        handle = furniture.get(name="Ручка на гроб «Металл»")
+        self.assertEqual(handle.sku, "")
+        self.assertEqual(str(handle.default_price), "1000.00")
+        openwork = furniture.get(sku="КГ-002/1")
+        self.assertEqual(openwork.name, "Крест на гроб «Ажурный №2»")
+        self.assertEqual(str(openwork.default_price), "1200.00")
 
     def test_product_catalog_management_is_only_for_director_and_superadmin(self):
         from .models import Product
