@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 
 import { api, setToken, unwrap, useQuery } from "../api.ts"
@@ -1018,6 +1018,13 @@ const burials = [
   ["other_city_auto", "другой город - авто"],
 ] as const
 
+const CREMATORIUM_NAME = "Крематорий Шафировский 12"
+
+function crematoriumId(places?: Array<{ id: number; name: string }>) {
+  const row = places?.find((item) => item.name === CREMATORIUM_NAME)
+  return row ? String(row.id) : ""
+}
+
 const origins = [
   ["own", "свой заказ"],
   ["walk_in", "пешеход"],
@@ -1211,6 +1218,12 @@ function CheckoutScreen({
   const priced = lines.filter((line) => typeof line.price === "number")
   const total = priced.reduce((sum, line) => sum + (line.price as number) * line.quantity, 0)
   const rows = orders.data ? unwrap(orders.data) : []
+  const crematorium = crematoriumId(morgues.data?.cemeteries)
+
+  useEffect(() => {
+    if (draft.burial !== "cremation" || draft.burialPlaceId || !crematorium) return
+    update({ burialPlaceId: crematorium })
+  }, [crematorium, draft.burial, draft.burialPlaceId])
 
   function update(patch: Partial<CheckoutDraft>) {
     setDraft((current) => {
@@ -1380,7 +1393,23 @@ function CheckoutScreen({
         <p className="text-sm text-[#666]">Способ захоронения</p>
         <div className="grid grid-cols-1 gap-1 py-2 sm:grid-cols-2">
           {burials.map(([value, label]) => (
-            <Choice key={value} label={label} value={value} current={draft.burial} onPick={(next) => update({ burial: next })} />
+            <Choice
+              key={value}
+              label={label}
+              value={value}
+              current={draft.burial}
+              onPick={(next) => {
+                if (next === "cremation" && crematorium) {
+                  update({ burial: next, burialPlaceId: crematorium })
+                  return
+                }
+                if (next !== "cremation" && crematorium && draft.burialPlaceId === crematorium) {
+                  update({ burial: next, burialPlaceId: "" })
+                  return
+                }
+                update({ burial: next })
+              }}
+            />
           ))}
         </div>
         <label className="flex items-center gap-3 border-t border-[#eee] py-2">
