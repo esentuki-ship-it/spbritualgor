@@ -2408,12 +2408,15 @@ class RoleAccessTests(APITestCase):
         for section_id, section_prices in by_section.items():
             self.assertEqual(section_prices, sorted(section_prices, reverse=True), section_id)
         catalog_products = Product.objects.filter(section__isnull=False)
-        self.assertEqual(catalog_products.filter(is_hidden=False).count(), 396)
+        self.assertEqual(catalog_products.filter(is_hidden=False).count(), 397)
         self.assertEqual(
             set(catalog_products.filter(is_hidden=True).values_list("sku", flat=True)),
             {"УП-1", "Виэ-б/н"},
         )
-        self.assertFalse(catalog_products.filter(is_hidden=False, image="").exists())
+        self.assertEqual(
+            set(catalog_products.filter(is_hidden=False, image="").values_list("sku", flat=True)),
+            {"Р-005"},
+        )
         self.assertFalse(catalog_products.exclude(image="").filter(is_hidden=True).exists())
         public = Path(settings.BASE_DIR).parent / "frontend" / "public"
         for image in catalog_products.exclude(image="").values_list("image", flat=True):
@@ -2437,7 +2440,11 @@ class RoleAccessTests(APITestCase):
             {"Комплекты"},
         )
         furniture = Product.objects.filter(section__name="Фурнитура", is_hidden=False)
-        self.assertEqual(furniture.count(), 9)
+        self.assertEqual(furniture.count(), 10)
+        metal_twist = furniture.get(sku="Р-005")
+        self.assertEqual(metal_twist.name, "Закрутка на гроб метал")
+        self.assertEqual(str(metal_twist.default_price), "500.00")
+        self.assertEqual(metal_twist.image, "")
         latch = furniture.get(sku="РЗ-002")
         self.assertEqual(latch.name, "Защелка для гроба металлическая")
         self.assertEqual(str(latch.default_price), "300.00")
