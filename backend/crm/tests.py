@@ -3404,3 +3404,104 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(self.as_user(self.admin).get(f"/api/orders/{order.id}/").status_code, 404)
         board = director.get("/api/dashboard/")
         self.assertFalse(any(item["id"] == order.id for item in board.data["cancellation_requests"]))
+
+    def test_cash_book_and_agent_percent_follow_the_order_sum(self):
+        from datetime import date
+        from decimal import Decimal
+
+        from .models import OrderLine, Payment
+        from .services import agent_commission
+
+        self.assertEqual(agent_commission("200000"), Decimal("30000.00"))
+        self.assertEqual(agent_commission("200000.01"), Decimal("36000.00"))
+        self.assertEqual(agent_commission("0"), Decimal("0.00"))
+        OrderLine.objects.create(order=self.own, name="ТЕСТ Обычный", quantity=1, price="100000.00")
+        big = Order.objects.create(
+            number="ЗАК-ПРОЦ-1",
+            agent=self.agent,
+            stage=Order.Stage.IN_WORK,
+            is_test=True,
+        )
+        OrderLine.objects.create(order=big, name="ТЕСТ Крупный", quantity=1, price="250000.00")
+        edge = Order.objects.create(
+            number="ЗАК-ПРОЦ-2",
+            agent=self.agent,
+            stage=Order.Stage.IN_WORK,
+            is_test=True,
+        )
+        OrderLine.objects.create(order=edge, name="ТЕСТ Порог", quantity=1, price="200000.00")
+        cancelled = Order.objects.create(
+            number="ЗАК-ПРОЦ-3",
+            agent=self.agent,
+            stage=Order.Stage.CANCELLED,
+            is_test=True,
+        )
+        OrderLine.objects.create(order=cancelled, name="ТЕСТ Аннулирован", quantity=1, price="100000.00")
+        removed = Order.objects.create(
+            number="ЗАК-ПРОЦ-4",
+            agent=self.agent,
+            stage=Order.Stage.IN_WORK,
+            is_test=True,
+            deleted_at=timezone.now(),
+        )
+        OrderLine.objects.create(order=removed, name="ТЕСТ Удалён", quantity=1, price="100000.00")
+        Payment.objects.create(
+            order=self.own,
+            amount="500.00",
+            paid_on=date.today(),
+            method=Payment.Method.CASH,
+        )
+        Payment.objects.create(
+            order=self.own,
+            amount="200.00",
+            paid_on=date.today(),
+            method=Payment.Method.CARD,
+            reconciled=True,
+        )
+        Payment.objects.create(
+            order=big,
+            amount="80.00",
+            paid_on=date.today(),
+            method=Payment.Method.TERMINAL,
+        )
+        Payment.objects.create(
+            order=self.own,
+            amount="50.00",
+            paid_on=date.today(),
+            method=Payment.Method.CARD,
+            awaiting_provider=True,
+        )
+        director = self.as_user(self.director)
+        book = director.get("/api/cash/")
+        self.assertEqual(book.status_code, 200, book.data)
+        self.assertEqual(book.data["orders_total"], "550000.00")
+        self.assertEqual(book.data["debit"], "550000.00")
+        self.assertEqual(book.data["credit"], "780.00")
+        self.assertEqual(book.data["revenue"], "780.00")
+        self.assertEqual(book.data["cash_on_hand"], "500.00")
+        self.assertEqual(book.data["card_paid"], "280.00")
+        self.assertEqual(book.data["total"], "500.00")
+        own_row = next(row for row in book.data["rows"] if row["order_id"] == self.own.id)
+        self.assertEqual(own_row["debit"], "100000.00")
+        self.assertEqual(own_row["credit"], "700.00")
+        self.assertNotIn(removed.id, {row["order_id"] for row in book.data["rows"]})
+        self.assertNotIn(cancelled.id, {row["order_id"] for row in book.data["rows"]})
+        agent = self.as_user(self.agent)
+        own_cash = agent.get("/api/cash/")
+        self.assertEqual(own_cash.status_code, 200, own_cash.data)
+        self.assertEqual(own_cash.data["orders_total"], "550000.00")
+        self.assertNotIn(self.foreign.id, {row["order_id"] for row in own_cash.data["rows"]})
+        self.assertEqual(self.as_user(self.admin).get("/api/cash/").status_code, 403)
+        kpi = director.get("/api/kpi/")
+        self.assertEqual(kpi.status_code, 200, kpi.data)
+        mine = next(row for row in kpi.data["agents"] if row["agent_id"] == self.agent.id)
+        self.assertEqual(mine["orders_total"], "550000.00")
+        self.assertEqual(mine["agent_percent"], "90000.00")
+        hidden = self.as_user(self.dispatcher).get("/api/kpi/")
+        self.assertEqual(hidden.status_code, 200, hidden.data)
+        self.assertTrue(hidden.data["agents"])
+        self.assertNotIn("orders_total", hidden.data["agents"][0])
+        self.assertNotIn("agent_percent", hidden.data["agents"][0])
+        own_kpi = agent.get("/api/kpi/")
+        self.assertEqual(own_kpi.data["agents"][0]["orders_total"], "550000.00")
+        self.assertEqual(own_kpi.data["agents"][0]["agent_percent"], "90000.00")

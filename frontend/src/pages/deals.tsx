@@ -84,16 +84,16 @@ export function DealsPage() {
       {funnels.error ? <LoadError message={funnels.error} onRetry={() => void funnels.reload()} /> : null}
       {deals.error ? <LoadError message={deals.error} onRetry={() => void deals.reload()} /> : null}
       {!funnels.loading && rows.length === 0 ? <Empty title="Воронок нет" text="Общая воронка появится после обновления базы." /> : null}
-      <div className="flex gap-3 overflow-x-auto pb-3">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-6">
         {stages.map((stage) => {
           const cards = dealRows.filter((deal) => deal.stage === stage.value)
           return (
-            <section key={stage.value} className="w-72 shrink-0 rounded-xl border border-line bg-white/70">
-              <header className="flex items-center justify-between px-3 py-2">
-                <h2 className="text-sm font-medium">{stage.label}</h2>
+            <section key={stage.value} className="min-w-0 rounded-xl border border-line bg-white/70">
+              <header className="flex items-start justify-between gap-1 px-2 py-2">
+                <h2 className="text-xs font-medium leading-tight">{stage.label}</h2>
                 <span className="text-xs text-muted">{cards.length}</span>
               </header>
-              <div className="space-y-2 px-2 pb-3">
+              <div className="max-h-[calc(100vh-16rem)] space-y-2 overflow-y-auto px-2 pb-3">
                 {cards.length === 0 ? <p className="px-1 text-xs text-muted">Пусто</p> : null}
                 {cards.map((deal) => (
                   <Link key={deal.id} to={`/deals/${deal.id}`} className="block rounded-lg border border-line bg-white px-3 py-2">

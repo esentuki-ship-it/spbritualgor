@@ -92,7 +92,7 @@ export function DashboardPage() {
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
               <Row label="Сумма заказов" value={formatMoney(data.totals.lines_total)} />
-              <Row label="Оплачено" value={formatMoney(data.totals.paid)} />
+              <Row label="Оплачено" value={formatMoney(data.totals.paid)} paid />
               <Row label="Остаток" value={formatMoney(data.totals.remainder)} />
               <Row label="Наличные не сверены" value={`${formatMoney(data.totals.unreconciled_cash)} · ${data.totals.unreconciled_cash_count}`} />
               <Row label="Безнал не сверен" value={`${formatMoney(data.totals.unreconciled_cashless)} · ${data.totals.unreconciled_cashless_count}`} />
@@ -230,12 +230,13 @@ function DirectorBoard({ data }: { data: Dashboard }) {
                 <th className="px-3 py-2 font-medium">Агент</th>
                 <th className="px-3 py-2 font-medium">Диспетчер</th>
                 <th className="px-3 py-2 text-right font-medium">Сумма</th>
+                <th className="px-3 py-2 text-right font-medium">Оплачено</th>
               </tr>
             </thead>
             <tbody>
               {orders.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-3 py-6 text-muted">
+                  <td colSpan={8} className="px-3 py-6 text-muted">
                     Заказов нет.
                   </td>
                 </tr>
@@ -328,6 +329,9 @@ function OrderLine({ order }: { order: DeskOrder }) {
       <td className="px-3 py-2">{order.agent_name}</td>
       <td className="px-3 py-2">{order.dispatcher_name}</td>
       <td className="px-3 py-2 text-right whitespace-nowrap">{formatMoney(order.total)}</td>
+      <td className={`px-3 py-2 text-right whitespace-nowrap ${Number(order.paid) > 0 ? "font-medium text-[#1f7a32]" : ""}`}>
+        {formatMoney(order.paid)}
+      </td>
     </tr>
   )
 }
@@ -345,11 +349,11 @@ function Metric({ label, value, to, hint }: { label: string; value: number; to?:
   return to ? <Link to={to}>{body}</Link> : body
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value, paid = false }: { label: string; value: string; paid?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="text-muted">{label}</span>
-      <span>{value}</span>
+      <span className={paid ? "font-medium text-[#1f7a32]" : undefined}>{value}</span>
     </div>
   )
 }

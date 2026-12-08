@@ -1715,10 +1715,21 @@ export function AgentOrderPage() {
               <h2 className="text-xl">{card.customer_name || "Заказчик не указан"}</h2>
               <p className="text-[#8a8a8a]">Усопший: {card.deceased?.full_name || card.deceased_name || "не указан"}</p>
             </div>
-            <span
-              className={`rounded-md px-2.5 py-1 text-xs ${card.stage === "completed" ? "bg-[#3aaa6a] text-white" : "border border-[#d7d7d7]"}`}
-            >
-              {card.stage === "completed" ? "Заказ выполнен" : card.stage_label}
+            <span className="flex flex-col items-end gap-1">
+              {card.access.see_settlement ? (
+                <span
+                  className={`rounded-md px-2.5 py-1 text-xs ${
+                    card.settlement_status === "settled" ? "bg-[#2f9e44] text-white" : "bg-[#ffe566] text-[#2b2508]"
+                  }`}
+                >
+                  {card.settlement_status === "settled" ? "Оплачен" : "Не оплачен"}
+                </span>
+              ) : null}
+              <span
+                className={`rounded-md px-2.5 py-1 text-xs ${card.stage === "completed" ? "bg-[#3aaa6a] text-white" : "border border-[#d7d7d7]"}`}
+              >
+                {card.stage === "completed" ? "Заказ выполнен" : card.stage_label}
+              </span>
             </span>
           </div>
           <div className="mt-3 space-y-1">
@@ -1790,7 +1801,9 @@ export function AgentOrderPage() {
             {card.totals ? (
               <>
                 <p>Сумма: {formatMoney(card.totals.lines_total)} ₽</p>
-                <p>Оплачено: {formatMoney(card.totals.paid)} ₽</p>
+                <p className={Number(card.totals.paid) > 0 ? "font-medium text-[#1f7a32]" : undefined}>
+                  Оплачено: {formatMoney(card.totals.paid)} ₽
+                </p>
                 <p>Остаток: {formatMoney(card.totals.remainder)} ₽</p>
               </>
             ) : null}

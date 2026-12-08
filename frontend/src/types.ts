@@ -469,6 +469,7 @@ export type DeskOrder = {
   agent_name: string
   dispatcher_name: string
   total: string
+  paid?: string
 }
 
 export type AgentRating = {

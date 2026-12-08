@@ -22,7 +22,7 @@ from .models import (
     OrderLine,
     StaffTask,
 )
-from .utils import display_user, format_money, format_quantity, intervals_overlap
+from .utils import display_user, format_money, format_quantity, intervals_overlap, money
 
 
 def next_number(code, prefix):
@@ -2080,6 +2080,29 @@ def _order_total(order):
     return sum((line.amount for line in order.lines.all()), Decimal("0"))
 
 
+def agent_commission(amount):
+    amount = money(amount) or Decimal("0")
+    if amount <= 0:
+        return Decimal("0.00")
+    rate = Decimal("0.15") if amount <= Decimal("200000") else Decimal("0.18")
+    return money(amount * rate)
+
+
+def agent_order_book(agent):
+    orders = (
+        Order.objects.filter(agent=agent, deleted_at__isnull=True)
+        .exclude(stage=Order.Stage.CANCELLED)
+        .prefetch_related("lines")
+    )
+    total = Decimal("0")
+    commission = Decimal("0")
+    for order in orders:
+        amount = _order_total(order)
+        total += amount
+        commission += agent_commission(amount)
+    return total, commission
+
+
 def director_desk():
     from django.contrib.auth import get_user_model
 
@@ -2098,7 +2121,7 @@ def director_desk():
     orders = (
         Order.objects.filter(deleted_at__isnull=True)
         .select_related("agent", "appeal__dispatcher", "planned_place", "accepted_by")
-        .prefetch_related("lines")
+        .prefetch_related("lines", "payments")
         .order_by("-created_at")[:40]
     )
     desk_orders = []
@@ -2125,6 +2148,12 @@ def director_desk():
                 "agent_name": display_user(order.agent) if order.agent_id else "не назначен",
                 "dispatcher_name": display_user(dispatcher) if dispatcher else "не указан",
                 "total": format_money(_order_total(order)),
+                "paid": format_money(
+                    sum(
+                        (payment.amount for payment in order.payments.all() if not payment.awaiting_provider),
+                        Decimal("0"),
+                    )
+                ),
             }
         )
 
@@ -2226,6 +2255,7 @@ def agent_kpi(agent):
         completed.exclude(client_rating__isnull=True).values_list("client_rating__score", flat=True)
     )
     clean = completed.filter(complaints__isnull=True).distinct().count()
+    orders_total, commission = agent_order_book(agent)
     return {
         "agent_id": agent.id,
         "agent_name": display_user(agent),
@@ -2241,5 +2271,67 @@ def agent_kpi(agent):
         "without_complaint_share": round(clean / completed_count, 2) if completed_count else None,
         "rating_avg": round(sum(scores) / len(scores), 2) if scores else None,
         "rating_count": len(scores),
+        "orders_total": format_money(orders_total),
+        "agent_percent": format_money(commission),
         "accept_limit_minutes": accept_minutes(),
+    }
+
+
+def cash_book(user):
+    from django.db.models import Sum
+
+    from .access import Cap, has
+    from .models import Payment
+
+    orders = Order.objects.filter(deleted_at__isnull=True).exclude(stage=Order.Stage.CANCELLED)
+    if not has(user, Cap.FINANCES):
+        orders = orders.filter(agent=user)
+    orders = orders.select_related("agent").prefetch_related("lines", "payments").order_by("-created_at")
+    rows = []
+    debit = Decimal("0")
+    credit = Decimal("0")
+    for order in orders:
+        order_debit = _order_total(order)
+        order_credit = sum(
+            (payment.amount for payment in order.payments.all() if not payment.awaiting_provider),
+            Decimal("0"),
+        )
+        debit += order_debit
+        credit += order_credit
+        rows.append(
+            {
+                "order_id": order.id,
+                "order_number": order.number,
+                "debit": format_money(order_debit),
+                "credit": format_money(order_credit),
+                "agent_name": display_user(order.agent) if order.agent_id else "",
+            }
+        )
+    received = Payment.objects.filter(order__in=orders, awaiting_provider=False)
+    cash_open = received.filter(method=Payment.Method.CASH, reconciled=False)
+    card_paid = received.filter(method__in=[Payment.Method.CARD, Payment.Method.TERMINAL])
+    cash_total = cash_open.aggregate(total=Sum("amount"))["total"] or Decimal("0")
+    card_total = card_paid.aggregate(total=Sum("amount"))["total"] or Decimal("0")
+    items = [
+        {
+            "id": row.id,
+            "order_id": row.order_id,
+            "order_number": row.order.number,
+            "amount": f"{row.amount:.2f}",
+            "paid_on": row.paid_on.isoformat() if row.paid_on else None,
+            "agent_name": display_user(row.order.agent),
+        }
+        for row in cash_open.select_related("order", "order__agent").order_by("-paid_on", "-id")
+    ]
+    return {
+        "total": format_money(cash_total),
+        "count": len(items),
+        "items": items,
+        "cash_on_hand": format_money(cash_total),
+        "card_paid": format_money(card_total),
+        "revenue": format_money(credit),
+        "orders_total": format_money(debit),
+        "debit": format_money(debit),
+        "credit": format_money(credit),
+        "rows": rows,
     }

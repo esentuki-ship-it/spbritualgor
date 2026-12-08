@@ -104,6 +104,7 @@ from .services import (
     find_overlaps,
     accept_appeal,
     agent_kpi,
+    cash_book,
     apply_appeal_origin,
     apply_declared_appeal_kind,
     bind_order_agent,
@@ -2740,27 +2741,7 @@ class CashDeskView(APIView):
     def get(self, request):
         if not (has(request.user, Cap.FINANCES) or has(request.user, Cap.OWN_PAYMENTS)):
             raise PermissionDenied("Касса доступна агенту по своим заказам и тем, у кого есть финансы.")
-        rows = Payment.objects.filter(
-            method=Payment.Method.CASH,
-            reconciled=False,
-            awaiting_provider=False,
-            order__deleted_at__isnull=True,
-        ).select_related("order", "order__agent")
-        if not has(request.user, Cap.FINANCES):
-            rows = rows.filter(order__agent=request.user)
-        items = [
-            {
-                "id": row.id,
-                "order_id": row.order_id,
-                "order_number": row.order.number,
-                "amount": f"{row.amount:.2f}",
-                "paid_on": row.paid_on.isoformat() if row.paid_on else None,
-                "agent_name": display_user(row.order.agent),
-            }
-            for row in rows.order_by("-paid_on", "-id")
-        ]
-        total = rows.aggregate(total=Sum("amount"))["total"] or Decimal("0")
-        return Response({"total": f"{total:.2f}", "items": items, "count": len(items)})
+        return Response(cash_book(request.user))
 
 
 class KpiView(APIView):
@@ -2770,11 +2751,27 @@ class KpiView(APIView):
         from .models import StaffRole
 
         user = request.user
+        show_money = has(user, Cap.FINANCES) or has(user, Cap.LOGISTICS) or has(user, Cap.OWN_PAYMENTS)
+
+        def present(row):
+            if show_money:
+                return row
+            hidden = dict(row)
+            hidden.pop("orders_total", None)
+            hidden.pop("agent_percent", None)
+            return hidden
+
         if has(user, Cap.REPORTS) or has(user, Cap.ORDERS_ALL):
             agents = get_user_model().objects.filter(is_active=True, staff_roles__role=StaffRole.Code.AGENT).distinct()
-            return Response({"scope": "all", "accept_limit_minutes": agent_kpi(user)["accept_limit_minutes"], "agents": [agent_kpi(agent) for agent in agents]})
+            return Response(
+                {
+                    "scope": "all",
+                    "accept_limit_minutes": agent_kpi(user)["accept_limit_minutes"],
+                    "agents": [present(agent_kpi(agent)) for agent in agents],
+                }
+            )
         if has(user, Cap.ORDERS_OWN):
-            row = agent_kpi(user)
+            row = present(agent_kpi(user))
             return Response({"scope": "own", "accept_limit_minutes": row["accept_limit_minutes"], "agents": [row]})
         raise PermissionDenied("Показатели агента доступны агенту, директору и администратору-логисту.")
 

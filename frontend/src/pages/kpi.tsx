@@ -1,6 +1,7 @@
 import { useQuery } from "../api.ts"
 import { Empty, LoadError, Loading, PageHeader } from "../components/bits.tsx"
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card.tsx"
+import { formatMoney } from "../format.ts"
 
 type AgentKpi = {
   agent_id: number
@@ -17,6 +18,8 @@ type AgentKpi = {
   without_complaint_share: number | null
   rating_avg: number | null
   rating_count: number
+  orders_total?: string
+  agent_percent?: string
 }
 
 type KpiPayload = {
@@ -41,8 +44,8 @@ export function KpiPage() {
         title="Показатели агента"
         text={
           data.accept_limit_minutes
-            ? `Срок принятия заявки: ${data.accept_limit_minutes} мин. Оценка клиента — от 1 до 5, её записывает диспетчер или директор.`
-            : "Срок принятия заявки не задан, среднее время считается только по уже принятым заявкам. Оценка клиента — от 1 до 5."
+            ? `Срок принятия заявки: ${data.accept_limit_minutes} мин. Агентский процент: до 200 000 ₽ — 15% от суммы заказа, свыше 200 000 ₽ — 18%. Оценка клиента — от 1 до 5.`
+            : "Срок принятия заявки не задан. Агентский процент: до 200 000 ₽ — 15% от суммы заказа, свыше 200 000 ₽ — 18%. Оценка клиента — от 1 до 5."
         }
       />
       {data.agents.length === 0 ? <Empty title="Агентов нет" text="Показатели появятся, когда в кабинете будет роль «Агент»." /> : null}
@@ -54,6 +57,8 @@ export function KpiPage() {
             </CardHeader>
             <CardContent className="space-y-1 text-sm">
               <p>Выполнено заказов: {agent.completed_orders}</p>
+              {agent.orders_total ? <p>Общая сумма заказов: {formatMoney(agent.orders_total)} ₽</p> : null}
+              {agent.agent_percent ? <p>Агентский процент: {formatMoney(agent.agent_percent)} ₽</p> : null}
               <p>Приведено самостоятельно: {agent.self_sourced_orders}</p>
               <p>
                 Время принятия: {agent.accept_minutes_avg === null ? "нет принятых заявок" : `${agent.accept_minutes_avg} мин.`}

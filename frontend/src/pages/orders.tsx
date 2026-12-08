@@ -450,6 +450,15 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
         action={
           <span className="flex items-center gap-2">
             <TestMark on={order.is_test} />
+            {access.see_settlement ? (
+              <span
+                className={`rounded-full px-3 py-1 text-sm ${
+                  order.settlement_status === "settled" ? "bg-[#2f9e44] text-white" : "bg-[#ffe566] text-[#2b2508]"
+                }`}
+              >
+                {order.settlement_status === "settled" ? "Оплачен" : "Не оплачен"}
+              </span>
+            ) : null}
             <StatusText label={order.stage_label} tone={toneFor(order.stage)} />
           </span>
         }
@@ -634,15 +643,6 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
             <Field label="Дата выезда">
               <Input type="datetime-local" value={farewellAt} onChange={(event) => setFarewellAt(event.target.value)} />
             </Field>
-            {access.see_money && order.totals ? (
-              <div className="rounded-lg bg-paper p-3 text-sm md:col-span-2">
-                <p>Сумма по каталогу: {formatMoney(order.totals.lines_total)}</p>
-                <p>Оплачено: {formatMoney(order.totals.paid)}</p>
-                <p>Остаток: {formatMoney(order.totals.remainder)}</p>
-                <p>{order.settlement_status === "settled" ? "Оплачено" : order.settlement_label || "Не оплачено"}</p>
-                {order.stage === "completed" ? <p>Заказ выполнен</p> : null}
-              </div>
-            ) : null}
             <Field label="Первое общение" hint="Что сказал заказчик при первом разговоре.">
               <Textarea value={firstContact} onChange={(event) => setFirstContact(event.target.value)} />
             </Field>
@@ -716,6 +716,16 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
           ) : (
             <LockedOrderFacts order={order} />
           )}
+          {access.see_money && order.totals ? (
+            <div className="mt-3 rounded-lg bg-paper p-3 text-sm">
+              <p>Сумма по каталогу: {formatMoney(order.totals.lines_total)}</p>
+              <p className={Number(order.totals.paid) > 0 ? "font-medium text-[#1f7a32]" : undefined}>
+                Оплачено: {formatMoney(order.totals.paid)}
+              </p>
+              <p>Остаток: {formatMoney(order.totals.remainder)}</p>
+              {order.stage === "completed" ? <p>Заказ выполнен</p> : null}
+            </div>
+          ) : null}
         </TabsContent>
         <TabsContent value="contacts">
           <ContactsTab order={order} reload={reload} />
@@ -1807,7 +1817,9 @@ function PaymentsTab({
       {order.totals ? (
         <div className="grid gap-2 rounded-lg bg-paper p-3 text-sm md:grid-cols-2">
           <p>Сумма позиций: {formatMoney(order.totals.lines_total)}</p>
-          <p>Оплачено: {formatMoney(order.totals.paid)}</p>
+          <p className={Number(order.totals.paid) > 0 ? "font-medium text-[#1f7a32]" : undefined}>
+            Оплачено: {formatMoney(order.totals.paid)}
+          </p>
           <p>Остаток: {formatMoney(order.totals.remainder)}</p>
           <p>{order.settlement_label || "Не оплачено"}</p>
         </div>
