@@ -1259,6 +1259,8 @@ function LinesTab({
   const [length, setLength] = useState("")
   const [inscription, setInscription] = useState("")
   const [serviceQuery, setServiceQuery] = useState("")
+  const [openServiceGroups, setOpenServiceGroups] = useState<string[]>([])
+  const [collapsedDuringSearch, setCollapsedDuringSearch] = useState<string[]>([])
   const [serviceName, setServiceName] = useState("")
   const [serviceQuantity, setServiceQuantity] = useState("1")
   const [servicePrice, setServicePrice] = useState("")
@@ -1321,7 +1323,24 @@ function LinesTab({
     }
   }
 
+  function serviceGroupOpen(title: string) {
+    if (openServiceGroups.includes(title)) return true
+    return Boolean(query) && !collapsedDuringSearch.includes(title)
+  }
+
+  function toggleServiceGroup(title: string) {
+    if (serviceGroupOpen(title)) {
+      setOpenServiceGroups((current) => current.filter((item) => item !== title))
+      if (query) setCollapsedDuringSearch((current) => (current.includes(title) ? current : [...current, title]))
+      return
+    }
+    setOpenServiceGroups((current) => (current.includes(title) ? current : [...current, title]))
+    setCollapsedDuringSearch((current) => current.filter((item) => item !== title))
+  }
+
   function pickService(item: ServiceOffer) {
+    const group = services.find((entry) => entry.items.some((row) => row.name === item.name))
+    if (group) setOpenServiceGroups((current) => (current.includes(group.title) ? current : [...current, group.title]))
     setServiceName(item.name)
     setServicePrice(item.price)
     setServiceQuantity("1")
@@ -1489,27 +1508,47 @@ function LinesTab({
         <div className="space-y-3 rounded-lg border border-line bg-card p-3">
           <p className="text-sm font-medium">Каталог услуг</p>
           <Field label="Найти услугу">
-            <Input value={serviceQuery} onChange={(event) => setServiceQuery(event.target.value)} placeholder="Маршрут, бригада или пакет" />
+            <Input
+              value={serviceQuery}
+              onChange={(event) => {
+                setServiceQuery(event.target.value)
+                setCollapsedDuringSearch([])
+              }}
+              placeholder="Маршрут, бригада или пакет"
+            />
           </Field>
           {servicesError ? <p className="text-sm text-amber">{servicesError}</p> : null}
-          {serviceGroups.map((group) => (
-            <div key={group.title} className="space-y-2">
-              <p className="text-sm text-muted">{group.title}</p>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {group.items.map((item) => (
-                  <button
-                    key={item.name}
-                    type="button"
-                    className={`rounded-lg border px-3 py-2 text-left text-sm ${item.name === serviceName ? "border-[#1f6b3a] bg-[#e7f0eb]" : "border-line bg-white"}`}
-                    onClick={() => pickService(item)}
-                  >
-                    <span className="block">{item.name}</span>
-                    <span className="text-muted">{item.unit === "км" ? `${formatMoney(item.price)} ₽/км` : `${formatMoney(item.price)} ₽`}</span>
-                  </button>
-                ))}
+          {serviceGroups.map((group) => {
+            const open = serviceGroupOpen(group.title)
+            return (
+              <div key={group.title} className="space-y-2">
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between rounded-lg border border-line bg-white px-3 py-2 text-left text-sm"
+                  aria-expanded={open}
+                  onClick={() => toggleServiceGroup(group.title)}
+                >
+                  <span>{group.title}</span>
+                  <span className="text-muted">{open ? "Свернуть" : `Открыть · ${group.items.length}`}</span>
+                </button>
+                {open ? (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {group.items.map((item) => (
+                      <button
+                        key={item.name}
+                        type="button"
+                        className={`rounded-lg border px-3 py-2 text-left text-sm ${item.name === serviceName ? "border-[#1f6b3a] bg-[#e7f0eb]" : "border-line bg-white"}`}
+                        onClick={() => pickService(item)}
+                      >
+                        <span className="block">{item.name}</span>
+                        <span className="text-muted">{item.unit === "км" ? `${formatMoney(item.price)} ₽/км` : `${formatMoney(item.price)} ₽`}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
               </div>
-            </div>
-          ))}
+            )
+          })}
           {services.length > 0 && serviceGroups.length === 0 ? <p className="text-sm text-muted">В каталоге услуг ничего не найдено.</p> : null}
           {selectedService ? (
             <div className="grid gap-3 md:grid-cols-2">
