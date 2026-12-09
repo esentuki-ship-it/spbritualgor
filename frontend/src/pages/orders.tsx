@@ -107,14 +107,15 @@ function StaffOrdersPage() {
           <RecordLink
             key={order.id}
             to={`/orders/${order.id}`}
-            title={`${order.number} · ${order.customer_name || "Заказчик не указан"}`}
+            prominent
+            title={order.deceased_name || "Усопший не указан"}
             meta={
               <span className="flex items-center gap-2">
                 <TestMark on={order.is_test} />
                 <StatusText label={order.stage_label} tone={toneFor(order.stage)} />
               </span>
             }
-            text={`${order.settlement_label ? `${order.settlement_label} · ` : ""}${order.agent?.name || "агент не назначен"}`}
+            text={`${order.customer_name || "Заказчик не указан"} · ${order.number}${order.settlement_label ? ` · ${order.settlement_label}` : ""} · ${order.agent?.name || "агент не назначен"}`}
           />
         ))}
       </div>
@@ -575,7 +576,7 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
                 <option value="">Не выбран</option>
                 <option value="own">свой заказ</option>
                 <option value="walk_in">пешеход</option>
-                <option value="company">от компании</option>
+                <option value="company">заказ компании</option>
               </select>
             </Field>
             <Field label="ФИО заказчика">
@@ -1774,6 +1775,8 @@ function PaymentsTab({
   reload: () => void
 }) {
   const meta = useMeta()
+  const me = useMe()
+  const agentPaysCash = agentOnly(me)
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
   const [amount, setAmount] = useState("")
   const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10))
@@ -1896,7 +1899,10 @@ function PaymentsTab({
             <ChoiceSelect value={confirm} choices={meta?.payment_confirms ?? []} onChange={setConfirm} />
           </Field>
         ) : null}
-        {method === "cash" ? (
+        {method === "cash" && agentPaysCash ? (
+          <p className="text-sm text-muted md:col-span-2">Укажите сумму, которую получили на руки. Фото чека агенту не нужно.</p>
+        ) : null}
+        {method === "cash" && !agentPaysCash ? (
           <Field label="Фото чека" hint="Для наличных файл обязателен.">
             <Input type="file" accept="image/*,.pdf" onChange={(event) => setReceipt(event.target.files?.[0] ?? null)} />
           </Field>

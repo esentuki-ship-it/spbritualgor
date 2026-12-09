@@ -42,7 +42,9 @@ function saveCart(lines: CartLine[]) {
   sessionStorage.setItem(CART_STORAGE, JSON.stringify(lines))
 }
 
-type ServiceItem = { name: string; price: number | string; includes?: string[] }
+type ServiceItem = { name: string; price: number | string; includes?: string[]; perKm?: boolean }
+
+const KM_SERVICE = "Перевозка транспортом за пределами КАД"
 
 const serviceGroups: Array<{ title: string; items: ServiceItem[] }> = [
   {
@@ -58,7 +60,7 @@ const serviceGroups: Array<{ title: string; items: ServiceItem[] }> = [
       { name: "Маршрут ВИП (не более 4 точек по маршруту)", price: 30000 },
       { name: "Маршрут 200 (карго терминал Пулково — морг)", price: 15000 },
       { name: "Выезд за КАД", price: 3000 },
-      { name: "Перевозка транспортом за пределами КАД", price: "75 ₽/км" },
+      { name: KM_SERVICE, price: 75, perKm: true },
       { name: "Пассажирский транспорт до 18 мест (в пределах КАД)", price: 18000 },
     ],
   },
@@ -74,6 +76,10 @@ const serviceGroups: Array<{ title: string; items: ServiceItem[] }> = [
   {
     title: "Агентские услуги",
     items: [
+      {
+        name: "Организация захоронения урны",
+        price: 5500,
+      },
       {
         name: "Получение и доставка урны",
         price: 3500,
@@ -458,10 +464,13 @@ export function AgentDesk() {
     setCart(next)
   }
 
-  function addToCart(item: Omit<CartLine, "quantity">) {
-    const next = cart.some((line) => line.key === item.key)
-      ? cart.map((line) => (line.key === item.key ? { ...line, quantity: line.quantity + 1 } : line))
-      : [...cart, { ...item, quantity: 1 }]
+  function addToCart(item: Omit<CartLine, "quantity"> & { quantity?: number }) {
+    const add = item.quantity && item.quantity > 0 ? item.quantity : 1
+    const rest = { ...item }
+    delete rest.quantity
+    const next = cart.some((line) => line.key === rest.key)
+      ? cart.map((line) => (line.key === rest.key ? { ...line, quantity: line.quantity + add } : line))
+      : [...cart, { ...rest, quantity: add }]
     updateCart(next)
   }
 
@@ -569,51 +578,100 @@ function HomeTiles({ onOpen, onLogout }: { onOpen: (screen: Screen) => void; onL
   )
 }
 
-function ServicesList({ onAdd }: { onAdd: (item: Omit<CartLine, "quantity">) => void | Promise<void> }) {
+function ServicesList({ onAdd }: { onAdd: (item: Omit<CartLine, "quantity"> & { quantity?: number }) => void | Promise<void> }) {
+  const [section, setSection] = useState<string | null>(null)
   const [openName, setOpenName] = useState<string | null>(null)
+  const [km, setKm] = useState("")
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const group = serviceGroups.find((item) => item.title === section) ?? null
+  if (!group) {
+    return (
+      <div className="space-y-3">
+        {serviceGroups.map((item) => (
+          <button
+            key={item.title}
+            type="button"
+            className="flex w-full items-center justify-between rounded-2xl bg-white px-4 py-4 text-left shadow-[0_1px_4px_rgba(0,0,0,0.05)]"
+            onClick={() => {
+              setSection(item.title)
+              setOpenName(null)
+              setError(null)
+            }}
+          >
+            <span className="text-base font-medium">{item.title}</span>
+            <span className="text-sm text-[#8a8a8a]">{item.items.length}</span>
+          </button>
+        ))}
+      </div>
+    )
+  }
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
+      <button type="button" className="text-sm text-[#666] underline" onClick={() => setSection(null)}>
+        Все разделы услуг
+      </button>
+      <h2 className="text-2xl font-medium">{group.title}</h2>
       <FormSaved message={notice} />
       <FormError message={error} />
-      {serviceGroups.map((group) => (
-        <section key={group.title} className="space-y-2">
-          <h2 className="px-1 text-sm text-[#666]">{group.title}</h2>
-          {group.items.map((item) => {
-            const opened = openName === item.name
-            return (
-              <div key={item.name} className="rounded-2xl bg-white px-4 py-3 shadow-[0_1px_4px_rgba(0,0,0,0.05)]">
-                <button type="button" className="w-full text-left" onClick={() => setOpenName(opened ? null : item.name)}>
-                  <span className="flex items-start justify-between gap-3">
-                    <span className="text-[15px]">{item.name}</span>
-                    <span className="shrink-0 text-[15px]">{servicePrice(item.price)}</span>
-                  </span>
-                </button>
-                {opened && item.includes ? (
-                  <div className="mt-2 space-y-1 text-sm text-[#666]">
-                    {item.includes.map((line) => (
-                      <p key={line}>{line}</p>
-                    ))}
-                  </div>
-                ) : null}
-                <button
-                  type="button"
-                  className="mt-3 rounded-xl bg-[#111] px-3 py-2 text-sm text-white"
-                  onClick={() => {
-                    setError(null)
-                    void Promise.resolve(onAdd({ key: `service:${item.name}`, kind: "service", name: item.name, price: item.price }))
-                      .then(() => setNotice(`В корзине: ${item.name}`))
-                      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Не добавилось"))
-                  }}
-                >
-                  В корзину
-                </button>
+      {group.items.map((item) => {
+        const opened = openName === item.name
+        const kilometres = Number(km.replace(",", "."))
+        const kmReady = item.perKm && Number.isFinite(kilometres) && kilometres > 0
+        const kmSum = kmReady && typeof item.price === "number" ? item.price * kilometres : 0
+        return (
+          <div key={item.name} className="rounded-2xl bg-white px-4 py-3 shadow-[0_1px_4px_rgba(0,0,0,0.05)]">
+            <button type="button" className="w-full text-left" onClick={() => setOpenName(opened ? null : item.name)}>
+              <span className="flex items-start justify-between gap-3">
+                <span className="text-[15px]">{item.name}</span>
+                <span className="shrink-0 text-[15px]">{item.perKm ? "75 ₽/км" : servicePrice(item.price)}</span>
+              </span>
+            </button>
+            {opened && item.includes ? (
+              <div className="mt-2 space-y-1 text-sm text-[#666]">
+                {item.includes.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
               </div>
-            )
-          })}
-        </section>
-      ))}
+            ) : null}
+            {item.perKm ? (
+              <label className="mt-3 block text-sm">
+                <span className="text-[#666]">Километры</span>
+                <input
+                  value={km}
+                  inputMode="decimal"
+                  onChange={(event) => setKm(event.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[#e4e4e4] px-3 py-2 text-sm"
+                />
+                <span className="mt-1 block font-medium text-[#111]">
+                  {kmReady ? `${formatMoney(String(kmSum))} ₽` : "Укажите километры, сумма посчитается как 75 ₽ × км"}
+                </span>
+              </label>
+            ) : null}
+            <button
+              type="button"
+              className="mt-3 rounded-xl bg-[#111] px-3 py-2 text-sm text-white disabled:opacity-50"
+              disabled={Boolean(item.perKm) && !kmReady}
+              onClick={() => {
+                setError(null)
+                void Promise.resolve(
+                  onAdd({
+                    key: `service:${item.name}`,
+                    kind: "service",
+                    name: item.name,
+                    price: item.price,
+                    quantity: item.perKm ? kilometres : undefined,
+                  }),
+                )
+                  .then(() => setNotice(`В корзине: ${item.name}`))
+                  .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Не добавилось"))
+              }}
+            >
+              В корзину
+            </button>
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -803,7 +861,7 @@ function SectionGoods({
                 <span className="mt-1 inline-block rounded-full bg-[#e7f2ea] px-2 py-0.5 text-xs text-[#1d6b3a]">Подходит в крематорий</span>
               ) : null}
               <CatalogDescription text={item.options?.description} compact />
-              <span className="block text-sm text-[#888]">
+              <span className="mt-1 block text-base font-semibold text-[#111]">
                 {price ? `${formatMoney(price)} ₽` : "Цена не указана"}
                 {item.unit ? ` · ${item.unit}` : ""}
               </span>
@@ -1043,7 +1101,7 @@ function crematoriumId(places?: Array<{ id: number; name: string }>) {
 const origins = [
   ["own", "свой заказ"],
   ["walk_in", "пешеход"],
-  ["company", "от компании"],
+  ["company", "заказ компании"],
 ] as const
 
 const payments = [
@@ -1116,6 +1174,11 @@ function CartScreen({
             <div className="min-w-0 flex-1">
               {line.sku ? <p className="text-xs text-[#8a8a8a]">Артикул: {line.sku}</p> : null}
               <p className="font-medium">{line.name}</p>
+              {line.name === KM_SERVICE && typeof line.price === "number" ? (
+                <p className="text-sm font-medium text-[#111]">
+                  {formatMoney(String(line.price))} ₽ × {line.quantity} км = {formatMoney(String(line.price * line.quantity))} ₽
+                </p>
+              ) : null}
             </div>
             <div className="flex items-center gap-2">
               <p className="text-sm">{typeof line.price === "number" ? `${formatMoney(String(line.price))} ₽` : line.price}</p>
@@ -1130,7 +1193,7 @@ function CartScreen({
             <button type="button" className="size-8 rounded-lg border border-[#d7d2c6]" onClick={() => setQuantity(line.key, line.quantity - 1)}>
               −
             </button>
-            <span className="w-6 text-center text-sm">{line.quantity}</span>
+            <span className="min-w-6 text-center text-sm">{line.name === KM_SERVICE ? `${line.quantity} км` : line.quantity}</span>
             <button type="button" className="size-8 rounded-lg border border-[#d7d2c6]" onClick={() => setQuantity(line.key, line.quantity + 1)}>
               +
             </button>
@@ -1524,7 +1587,8 @@ function CheckoutScreen({
 
 function NewAppealScreen() {
   const morgueList = useQuery<PlaceLists>("/api/orders/checkout/")
-  const [kind, setKind] = useState<"new" | "recommendation" | "repeat">("new")
+  const [kind, setKind] = useState<"company" | "recommendation" | "repeat">("company")
+  const [pulled, setPulled] = useState("")
   const [morgueId, setMorgueId] = useState("")
   const [burialPlaceId, setBurialPlaceId] = useState("")
   const [personName, setPersonName] = useState("")
@@ -1534,6 +1598,38 @@ function NewAppealScreen() {
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [created, setCreated] = useState("")
+
+  useEffect(() => {
+    if (kind !== "repeat") return
+    let cancelled = false
+    void api<{
+      id: number | null
+      number: string
+      customer_name: string
+      customer_phone: string
+      phone_hidden: boolean
+    }>("/api/orders/previous-customer/")
+      .then((row) => {
+        if (cancelled) return
+        if (!row.id) {
+          setPulled("Предыдущего заказа нет. Укажите заказчика вручную.")
+          return
+        }
+        setPersonName(row.customer_name)
+        if (!row.phone_hidden) setPhone(row.customer_phone)
+        setPulled(
+          row.phone_hidden
+            ? `Из ${row.number} подтянуто имя заказчика. Телефон этого заказа агенту не передаётся.`
+            : `Из ${row.number} подтянуты данные заказчика.`,
+        )
+      })
+      .catch(() => {
+        if (!cancelled) setPulled("Данные предыдущего заказа не подтянулись.")
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [kind])
 
   async function submit() {
     if (kind === "recommendation" && !recommenderName.trim()) {
@@ -1581,8 +1677,8 @@ function NewAppealScreen() {
         <div className="mt-2 grid gap-2">
           {(
             [
-              ["new", "Новая"],
-              ["recommendation", "По рекомендации"],
+              ["company", "Заказ компании"],
+              ["recommendation", "Рекомендация"],
               ["repeat", "Повторная"],
             ] as const
           ).map(([value, label]) => (
@@ -1590,12 +1686,16 @@ function NewAppealScreen() {
               key={value}
               type="button"
               className={`rounded-xl border px-3 py-2 text-left text-sm ${kind === value ? "border-[#1d4e89] bg-[#e7f2fb]" : "border-[#ece7df] bg-white"}`}
-              onClick={() => setKind(value)}
+              onClick={() => {
+                setKind(value)
+                if (value !== "repeat") setPulled("")
+              }}
             >
               {label}
             </button>
           ))}
         </div>
+        {kind === "repeat" && pulled ? <p className="mt-2 text-sm text-[#3d5c32]">{pulled}</p> : null}
       </section>
       <section className="rounded-2xl bg-white px-4 py-2 shadow-[0_1px_4px_rgba(0,0,0,0.05)]">
         <label className="flex items-center gap-3 border-b border-[#eee] py-2">
@@ -1714,12 +1814,13 @@ function OrderRow({ order }: { order: OrderListItem }) {
   const body = (
     <div className="rounded-2xl bg-white px-4 py-3 shadow-[0_1px_4px_rgba(0,0,0,0.05)]">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[15px]">
-          Заказ № {order.number} от {stamp(order.created_at)}
-        </p>
+        <p className="text-lg font-medium">{order.deceased_name || "Усопший не указан"}</p>
         {order.lines_total ? <p className="shrink-0 text-[15px]">{formatMoney(order.lines_total)} ₽</p> : null}
       </div>
-      <p className="mt-1 text-sm text-[#8a8a8a]">Усопший: {order.deceased_name || "не указан"}</p>
+      <p className="text-xs text-[#8a8a8a]">{order.customer_name || "Заказчик не указан"}</p>
+      <p className="mt-1 text-xs text-[#8a8a8a]">
+        Заказ № {order.number} от {stamp(order.created_at)}
+      </p>
       <div className="mt-2 flex flex-wrap gap-2">
         <span className={`rounded-md px-2.5 py-1 text-xs ${done ? "bg-[#3aaa6a] text-white" : "border border-[#d7d7d7] bg-white"}`}>
           {order.stage_label}
@@ -1751,28 +1852,25 @@ function PlainNote({ title, text }: { title: string; text: string }) {
 function ReceiptBox({ orderId, onSaved }: { orderId: number; onSaved: () => void }) {
   const [amount, setAmount] = useState("")
   const [paidOn, setPaidOn] = useState(() => new Date().toISOString().slice(0, 10))
-  const [file, setFile] = useState<File | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
   async function submit() {
-    if (!file) {
-      setError("Прикрепите фото чека.")
+    if (!amount.trim()) {
+      setError("Укажите сумму, полученную на руки.")
       return
     }
     const form = new FormData()
     form.set("amount", amount)
     form.set("paid_on", paidOn)
     form.set("method", "cash")
-    form.set("confirmation_file", file)
     setPending(true)
     setError(null)
     try {
       await api(`/api/orders/${orderId}/payments/`, { method: "POST", form })
-      setSaved("Чек прикреплён.")
+      setSaved("Сумма сохранена.")
       setAmount("")
-      setFile(null)
       onSaved()
     } catch (reason) {
       setSaved(null)
@@ -1784,7 +1882,7 @@ function ReceiptBox({ orderId, onSaved }: { orderId: number; onSaved: () => void
 
   return (
     <section className="space-y-3 rounded-2xl bg-white px-4 py-3 shadow-[0_1px_4px_rgba(0,0,0,0.05)]">
-      <h3 className="text-sm">Наличные и фото чека</h3>
+      <h3 className="text-sm">Наличные, полученные на руки</h3>
       <input
         value={amount}
         onChange={(event) => setAmount(event.target.value)}
@@ -1798,12 +1896,6 @@ function ReceiptBox({ orderId, onSaved }: { orderId: number; onSaved: () => void
         onChange={(event) => setPaidOn(event.target.value)}
         className="w-full rounded-xl border border-[#e4e4e4] px-3 py-2 text-sm"
       />
-      <input
-        type="file"
-        accept="image/*,.pdf"
-        onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-        className="block w-full text-sm"
-      />
       <FormError message={error} />
       <FormSaved message={saved} />
       <button
@@ -1812,7 +1904,7 @@ function ReceiptBox({ orderId, onSaved }: { orderId: number; onSaved: () => void
         className="rounded-xl bg-[#111] px-4 py-2 text-sm text-white disabled:opacity-50"
         onClick={() => void submit()}
       >
-        {pending ? "Сохраняю…" : "Прикрепить чек"}
+        {pending ? "Сохраняю…" : "Сохранить сумму"}
       </button>
     </section>
   )

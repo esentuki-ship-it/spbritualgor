@@ -153,7 +153,7 @@ function ProductCatalog() {
                       <p className="text-sm text-muted">{[product.sku && `Арт. ${product.sku}`, product.unit].filter(Boolean).join(" · ")}</p>
                       <CatalogDescription text={optionDescription(product.options)} compact />
                     </div>
-                    <span className="text-sm tabular-nums">{product.default_price !== null ? `${formatMoney(product.default_price)} ₽` : "Цена не задана"}</span>
+                    <span className="text-base font-semibold tabular-nums text-[#111]">{product.default_price !== null ? `${formatMoney(product.default_price)} ₽` : "Цена не задана"}</span>
                     <Button type="button" variant="outline" aria-label={`Изменить ${product.name}`} disabled={!sections.data}
                       onClick={() => setDialog({ kind: "edit", product })}>Изменить</Button>
                   </li>
@@ -199,33 +199,48 @@ function ServiceSections({ groups, loading, error, query, onRetry }: {
   query: string
   onRetry: () => void
 }) {
+  const [open, setOpen] = useState<string | null>(null)
   const needle = query.trim().toLowerCase()
   const visible = (groups ?? []).map((group) => ({
     ...group,
     items: group.items.filter((item) => !needle || item.name.toLowerCase().includes(needle)),
   })).filter((group) => group.items.length > 0)
+  const current = visible.find((group) => group.title === open) ?? null
   return (
     <section className="space-y-3">
       <h2 className="font-serif text-3xl">Услуги</h2>
-      <p className="text-sm text-muted">Разделы прайса. В заказе количество и цену услуги меняет директор.</p>
+      <p className="text-sm text-muted">Откройте один раздел. В заказе количество и цену услуги меняет директор.</p>
       {error ? <LoadError message={error} onRetry={onRetry} /> : null}
       {loading ? <Loading /> : null}
       {!loading && groups && visible.length === 0 ? (
         <Empty title="Услуги не найдены" text={needle ? "Измените поиск." : "Прайс услуг пуст."} />
       ) : null}
-      {visible.map((group) => (
-        <div key={group.title} className="overflow-hidden rounded-xl border border-line bg-card">
-          <h3 className="border-b border-line bg-paper px-4 py-2 text-sm font-medium">{group.title}</h3>
-          <ul className="divide-y divide-line">
-            {group.items.map((item) => (
-              <li key={item.name} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <span className="min-w-40 grow font-medium">{item.name}</span>
-                <span className="text-sm tabular-nums">{servicePrice(item)}</span>
-              </li>
-            ))}
-          </ul>
+      {!current ? visible.map((group) => (
+        <button
+          key={group.title}
+          type="button"
+          className="flex w-full items-center justify-between rounded-xl border border-line bg-card px-4 py-4 text-left"
+          onClick={() => setOpen(group.title)}
+        >
+          <span className="font-medium">{group.title}</span>
+          <span className="text-sm text-muted">{group.items.length}</span>
+        </button>
+      )) : (
+        <div className="space-y-3">
+          <Button type="button" variant="outline" onClick={() => setOpen(null)}>Все разделы услуг</Button>
+          <div className="overflow-hidden rounded-xl border border-line bg-card">
+            <h3 className="border-b border-line bg-paper px-4 py-2 text-sm font-medium">{current.title}</h3>
+            <ul className="divide-y divide-line">
+              {current.items.map((item) => (
+                <li key={item.name} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <span className="min-w-40 grow font-medium">{item.name}</span>
+                  <span className="text-base font-semibold tabular-nums text-[#111]">{servicePrice(item)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
-      ))}
+      )}
     </section>
   )
 }

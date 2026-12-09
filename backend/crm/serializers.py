@@ -902,7 +902,10 @@ class PaymentSerializer(serializers.ModelSerializer):
         file_in = attrs.get("confirmation_file")
         existing = getattr(self.instance, "confirmation_file", None)
         if method == Payment.Method.CASH and self.instance is None and not file_in:
-            raise serializers.ValidationError({"confirmation_file": "Для наличных приложите фото чека."})
+            from .access import agent_only
+
+            if not agent_only(self.context["request"].user):
+                raise serializers.ValidationError({"confirmation_file": "Для наличных приложите фото чека."})
         if method == Payment.Method.CASH and self.instance is not None and file_in is None and not existing:
             pass
         return attrs

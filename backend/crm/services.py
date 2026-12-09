@@ -1191,7 +1191,7 @@ def _checkout_day(value, field):
 
 def submit_agent_checkout(actor, data):
     from .models import Place, Product
-    from .service_prices import SERVICE_PRICES
+    from .service_prices import KM_SERVICE, SERVICE_PRICES
 
     if not isinstance(data, dict):
         raise ValidationError({"detail": "Данные оформления не прочитаны."})
@@ -1272,7 +1272,7 @@ def submit_agent_checkout(actor, data):
             {
                 "product": None,
                 "name": service_name,
-                "unit": "",
+                "unit": "км" if service_name == KM_SERVICE else "",
                 "price": service_price,
                 "quantity": quantity,
                 "delivery": "",
@@ -1782,6 +1782,11 @@ def apply_declared_appeal_kind(appeal, actor, data):
             )
             appeal.save(update_fields=["recommender", "updated_at"])
     apply_appeal_origin(appeal, actor)
+    if kind == "company":
+        source = source_named("Заказ компании")
+        if appeal.source_id != source.id:
+            appeal.source = source
+            appeal.save(update_fields=["source", "updated_at"])
     if kind == "repeat" and not appeal.is_repeat:
         appeal.is_repeat = True
         appeal.save(update_fields=["is_repeat", "updated_at"])
@@ -1985,6 +1990,20 @@ def open_agent_order_appeal(actor, *, customer=None, person_name="", phone="", s
     return appeal
 
 
+def remember_company_handoff(order, actor):
+    from .access import can_reassign_agent
+
+    if not can_reassign_agent(actor):
+        return order
+    if not order.agent_id or order.agent_id == getattr(actor, "id", None):
+        return order
+    if order.origin_kind == Order.Origin.COMPANY:
+        return order
+    order.origin_kind = Order.Origin.COMPANY
+    order.save(update_fields=["origin_kind", "updated_at"])
+    return order
+
+
 def bind_order_agent(order, previous_agent_id, actor):
     if order.agent_id == previous_agent_id:
         return order
@@ -1998,7 +2017,7 @@ def bind_order_agent(order, previous_agent_id, actor):
         else:
             sync_orders_from_appeal(appeal, actor)
         order.refresh_from_db()
-        return order
+        return remember_company_handoff(order, actor)
     if order.stage in {
         Order.Stage.CANCELLED,
         Order.Stage.COMPLETED,
@@ -2006,7 +2025,7 @@ def bind_order_agent(order, previous_agent_id, actor):
         Order.Stage.HANDED_TO_CONTRACTORS,
         Order.Stage.SUPPLIED,
     }:
-        return order
+        return remember_company_handoff(order, actor)
     if order.agent_id is None:
         if order.stage in {Order.Stage.HANDED_TO_AGENT, Order.Stage.IN_WORK}:
             old = order_stage_label(order)
@@ -2025,6 +2044,7 @@ def bind_order_agent(order, previous_agent_id, actor):
         return order
     if order.stage == Order.Stage.CREATED:
         move_stage(order, Order.Stage.HANDED_TO_AGENT, actor)
+        return remember_company_handoff(order, actor)
     elif order.stage == Order.Stage.IN_WORK:
         old = order_stage_label(order)
         order.stage = Order.Stage.HANDED_TO_AGENT
@@ -2039,7 +2059,7 @@ def bind_order_agent(order, previous_agent_id, actor):
             new_value=order_stage_label(order),
             order=order,
         )
-    return order
+    return remember_company_handoff(order, actor)
 
 
 def accept_appeal(appeal, actor):

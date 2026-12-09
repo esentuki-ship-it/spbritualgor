@@ -1021,6 +1021,9 @@ class OrderViewSet(IdempotentCreateMixin, viewsets.ModelViewSet):
             if serializer.validated_data.get("agent") is not None and not can_reassign_agent(user):
                 raise PermissionDenied("Назначить агента может диспетчер или директор.")
             order = serializer.save()
+            from .services import remember_company_handoff
+
+            remember_company_handoff(order, user)
         if has(user, Cap.ORDER_INTAKE) and order.accepted_at is None:
             order.accepted_by = user
             order.accepted_at = timezone.now()
@@ -2178,6 +2181,41 @@ class OrderCheckoutView(APIView):
         return guarded(request, callback)
 
 
+def customer_copy_payload(request, order):
+    link = order.order_contacts.filter(role=OrderContact.Role.CUSTOMER).select_related("contact").first()
+    hidden = hides_customer_phone(request.user, order=order, appeal=order.appeal if order.appeal_id else None)
+    name = link.contact.full_name if link is not None else ""
+    phone = "" if hidden or link is None else link.contact.phone
+    return {
+        "id": order.id,
+        "number": order.number,
+        "customer_name": name,
+        "customer_phone": phone,
+        "client_email": order.client_email,
+        "client_address": order.client_address,
+        "phone_hidden": hidden,
+    }
+
+
+class PreviousCustomerView(APIView):
+    def get(self, request):
+        require(request.user, Cap.ORDERS_ALL, Cap.ORDERS_OWN)
+        order = visible_orders(request.user).select_related("appeal").order_by("-created_at", "-id").first()
+        if order is None:
+            return Response(
+                {
+                    "id": None,
+                    "number": "",
+                    "customer_name": "",
+                    "customer_phone": "",
+                    "client_email": "",
+                    "client_address": "",
+                    "phone_hidden": False,
+                }
+            )
+        return Response(customer_copy_payload(request, order))
+
+
 class OrderCustomerCopyView(APIView):
     def get(self, request, pk):
         if not agent_only(request.user):
@@ -2189,21 +2227,7 @@ class OrderCustomerCopyView(APIView):
         )
         if order is None:
             raise NotFound("Заказ не найден.")
-        link = order.order_contacts.filter(role=OrderContact.Role.CUSTOMER).select_related("contact").first()
-        hidden = hides_customer_phone(request.user, order=order, appeal=order.appeal if order.appeal_id else None)
-        name = link.contact.full_name if link is not None else ""
-        phone = "" if hidden or link is None else link.contact.phone
-        return Response(
-            {
-                "id": order.id,
-                "number": order.number,
-                "customer_name": name,
-                "customer_phone": phone,
-                "client_email": order.client_email,
-                "client_address": order.client_address,
-                "phone_hidden": hidden,
-            }
-        )
+        return Response(customer_copy_payload(request, order))
 
 
 def order_detail_payload(request, order):

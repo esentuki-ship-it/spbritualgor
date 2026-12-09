@@ -646,7 +646,7 @@ class Order(TimeStamped):
     class Origin(models.TextChoices):
         OWN = "own", "свой заказ"
         WALK_IN = "walk_in", "пешеход"
-        COMPANY = "company", "от компании"
+        COMPANY = "company", "заказ компании"
 
     class PayWhen(models.TextChoices):
         CASH = "cash", "наличные"

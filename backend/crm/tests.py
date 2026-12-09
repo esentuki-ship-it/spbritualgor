@@ -229,12 +229,24 @@ class CrmApiTests(APITestCase):
         order.refresh_from_db()
         self.assertEqual(order.stage, Order.Stage.HANDED_TO_CONTRACTORS)
         self.assertEqual(order.settlement_status, Order.Settlement.OPEN)
-        missing_receipt = payer.post(
+        office = User.objects.create(username="office-payer", first_name="Касса", last_name="ТЕСТ")
+        office.set_unusable_password()
+        office.save()
+        StaffRole.objects.create(user=office, role=StaffRole.Code.SUPERADMIN)
+        office_client = APIClient()
+        office_client.force_authenticate(office)
+        missing_receipt = office_client.post(
             f"/api/orders/{order.id}/payments/",
             {"amount": "200.00", "paid_on": "2026-11-01", "method": "cash"},
             format="json",
         )
         self.assertEqual(missing_receipt.status_code, 400)
+        agent_cash = payer.post(
+            f"/api/orders/{order.id}/payments/",
+            {"amount": "0.00", "paid_on": "2026-11-01", "method": "cash"},
+            format="json",
+        )
+        self.assertEqual(agent_cash.status_code, 400)
         partial = payer.post(
             f"/api/orders/{order.id}/payments/",
             {
@@ -469,12 +481,12 @@ class RoleAccessTests(APITestCase):
         self.assertFalse(own.data["access"]["confirm_payment"])
         self.assertFalse(own.data["access"]["close_order"])
         self.assertEqual(own.data["settlement_status"], Order.Settlement.OPEN)
-        blocked = client.post(
+        without_file = client.post(
             f"/api/orders/{self.own.id}/payments/",
             {"amount": "10.00", "paid_on": "2026-11-02", "method": "cash"},
             format="json",
         )
-        self.assertEqual(blocked.status_code, 400)
+        self.assertEqual(without_file.status_code, 201, without_file.data)
         receipt = client.post(
             f"/api/orders/{self.own.id}/payments/",
             {
@@ -1839,6 +1851,7 @@ class RoleAccessTests(APITestCase):
         )
         self.assertEqual(handed.status_code, 200, handed.data)
         self.assertEqual(handed.data["stage"], Order.Stage.HANDED_TO_AGENT)
+        self.assertEqual(handed.data["origin_kind"], "company")
         self.assertIn("640", handed.data["customer_phone"])
         moved = dispatcher.patch(
             f"/api/orders/{fresh.data['id']}/",
@@ -2128,7 +2141,16 @@ class RoleAccessTests(APITestCase):
         urns = Product.objects.filter(section__name="Урны для праха", is_hidden=False)
         self.assertEqual(urns.count(), 27)
         self.assertTrue(Product.objects.get(sku="УП-1").is_hidden)
-        self.assertEqual(set(urns.values_list("group_id", flat=True)), {None})
+        self.assertEqual(Product.objects.get(sku="УП-1").group.name, "Пластик")
+        self.assertEqual(
+            {name: urns.filter(group__name=name).count() for name in ("Пластик", "Дерево", "Керамика", "Прочее")},
+            {"Пластик": 3, "Дерево": 9, "Керамика": 11, "Прочее": 4},
+        )
+        self.assertEqual(Product.objects.get(sku="УПБ-007").group.name, "Пластик")
+        self.assertEqual(Product.objects.get(sku="УРД-4/4Л").group.name, "Дерево")
+        self.assertEqual(Product.objects.get(sku="МО-БФ").group.name, "Дерево")
+        self.assertEqual(Product.objects.get(sku="УКР-1").group.name, "Керамика")
+        self.assertEqual(Product.objects.get(sku="ТР-01").group.name, "Прочее")
         hidden_plaque = Product.objects.get(sku="ТМК-01")
         self.assertFalse(hidden_plaque.is_hidden)
         plaque = Product.objects.get(sku="K1-2ч")
@@ -2624,6 +2646,18 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(service.data["lines"][0]["name"], "Выезд за КАД")
         self.assertEqual(service.data["lines"][0]["price"], "3000.00")
         self.assertEqual(service.data["lines"][0]["quantity"], "2.00")
+        kilometres = self.checkout_with_line(
+            agent,
+            {"name": "Перевозка транспортом за пределами КАД", "quantity": "10", "price": "1.00"},
+        )
+        self.assertEqual(kilometres.status_code, 201, kilometres.data)
+        self.assertEqual(kilometres.data["lines"][0]["price"], "75.00")
+        self.assertEqual(kilometres.data["lines"][0]["unit"], "км")
+        self.assertEqual(kilometres.data["lines"][0]["quantity"], "10.00")
+        self.assertEqual(kilometres.data["lines"][0]["amount"], "750.00")
+        burial = self.checkout_with_line(agent, {"name": "Организация захоронения урны", "quantity": "1", "price": "1.00"})
+        self.assertEqual(burial.status_code, 201, burial.data)
+        self.assertEqual(burial.data["lines"][0]["price"], "5500.00")
         self.own.stage = Order.Stage.COMPLETED
         self.own.save(update_fields=["stage"])
         closed = agent.post(f"/api/orders/{self.own.id}/lines/", {"product_id": product.id}, format="json")
@@ -2719,6 +2753,10 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(copy.status_code, 200, copy.data)
         self.assertEqual(copy.data["customer_name"], "ТЕСТ Заказчик повтор")
         self.assertEqual(copy.data["customer_phone"], "+7 000 111-22-33")
+        previous = agent.get("/api/orders/previous-customer/")
+        self.assertEqual(previous.status_code, 200, previous.data)
+        self.assertEqual(previous.data["id"], self.own.id)
+        self.assertEqual(previous.data["customer_name"], "ТЕСТ Заказчик повтор")
         self.assertEqual(copy.data["client_email"], "repeat@example.test")
         self.assertNotIn("deceased_name", copy.data)
         self.assertNotIn("burial_method", copy.data)
@@ -3129,6 +3167,19 @@ class RoleAccessTests(APITestCase):
         )
         self.assertEqual(repeat.status_code, 201, repeat.data)
         self.assertTrue(repeat.data["is_repeat"])
+        company = agent.post(
+            "/api/appeals/",
+            {
+                "person_name": "ТЕСТ Компания",
+                "phone": "+7 000 901-00-03",
+                "summary": "ТЕСТ. Заказ компании",
+                "declared_kind": "company",
+                "is_test": True,
+            },
+            format="json",
+        )
+        self.assertEqual(company.status_code, 201, company.data)
+        self.assertEqual(company.data["source"]["name"], "Заказ компании")
         order_removed = agent.delete(f"/api/orders/{self.own.id}/")
         self.assertEqual(order_removed.status_code, 403)
         director = self.as_user(self.director)

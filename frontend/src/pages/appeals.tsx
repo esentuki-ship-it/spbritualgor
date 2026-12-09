@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 
 import { api, downloadFile, refreshCabinet, unwrap, useQuery, withQuery } from "../api.ts"
@@ -152,10 +152,39 @@ export function AppealNewPage() {
   const [burialPlaceId, setBurialPlaceId] = useState("")
   const [nextStep, setNextStep] = useState("")
   const [isTest, setIsTest] = useState(false)
-  const [kind, setKind] = useState("new")
+  const [kind, setKind] = useState("company")
+  const [pulled, setPulled] = useState("")
   const [recommenderName, setRecommenderName] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+
+  useEffect(() => {
+    if (kind !== "repeat") return
+    let cancelled = false
+    void api<{
+      id: number | null
+      number: string
+      customer_name: string
+      customer_phone: string
+      phone_hidden: boolean
+    }>("/api/orders/previous-customer/")
+      .then((row) => {
+        if (cancelled) return
+        if (!row.id) {
+          setPulled("Предыдущего заказа нет. Укажите заказчика вручную.")
+          return
+        }
+        setPersonName(row.customer_name)
+        if (!row.phone_hidden) setPhone(row.customer_phone)
+        setPulled(`Из ${row.number} подтянуты данные заказчика.`)
+      })
+      .catch(() => {
+        if (!cancelled) setPulled("Данные предыдущего заказа не подтянулись.")
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [kind])
 
   async function lookup(value: string) {
     if (value.replace(/\D/g, "").length < 6) {
@@ -223,16 +252,20 @@ export function AppealNewPage() {
             <div className="grid gap-2 sm:grid-cols-3">
               {(
                 [
-                  ["new", "Новая"],
-                  ["recommendation", "По рекомендации"],
+                  ["company", "Заказ компании"],
+                  ["recommendation", "Рекомендация"],
                   ["repeat", "Повторная"],
                 ] as const
               ).map(([value, label]) => (
-                <Button key={value} type="button" variant={kind === value ? "default" : "outline"} onClick={() => setKind(value)}>
+                <Button key={value} type="button" variant={kind === value ? "default" : "outline"} onClick={() => {
+                  setKind(value)
+                  if (value !== "repeat") setPulled("")
+                }}>
                   {label}
                 </Button>
               ))}
             </div>
+            {kind === "repeat" && pulled ? <p className="text-sm text-[#3d5c32]">{pulled}</p> : null}
           </Field>
           {kind === "recommendation" ? (
             <Field label="Кто порекомендовал">
