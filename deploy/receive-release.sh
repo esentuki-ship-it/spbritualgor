@@ -68,6 +68,13 @@ activate() {
   mv -Tf -- "$root/live/next" "$current"
 }
 activate "$release"
+if [[ -f "$release/deploy/install-nginx-site.sh" ]]; then
+  if sudo -n /usr/bin/bash "$release/deploy/install-nginx-site.sh"; then
+    echo "Nginx serves cabinet files directly."
+  else
+    echo "Nginx was not reloaded. Run the site installer as root so phones do not load scripts through the application."
+  fi
+fi
 if restart && check_health; then
   echo "Deployed and verified $commit."
   exit 0

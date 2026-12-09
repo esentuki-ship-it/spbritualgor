@@ -32,13 +32,15 @@ jobs:
         run: |
           npm ci
           npm run build
+          find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.webmanifest' \) -size +1k -print0 | xargs -0r gzip -9 -k -f
       - name: Package release
         run: |
           bundle="$(mktemp -d)"
-          mkdir -p "$bundle/frontend"
+          mkdir -p "$bundle/frontend" "$bundle/deploy"
           git archive HEAD backend | tar -xf - -C "$bundle"
           cp -a frontend/dist "$bundle/frontend/"
-          tar -czf "$RUNNER_TEMP/ritual-crm.tar.gz" -C "$bundle" backend frontend
+          cp deploy/ritual-crm.site.conf deploy/install-nginx-site.sh deploy/cloudflare-real-ip.conf "$bundle/deploy/"
+          tar -czf "$RUNNER_TEMP/ritual-crm.tar.gz" -C "$bundle" backend frontend deploy
       - name: Deploy via SSH
         if: ${{ !inputs.build_only }}
         env:

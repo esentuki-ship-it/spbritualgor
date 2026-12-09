@@ -54,7 +54,7 @@ chmod 600 "$key_dir/authorized_keys"
 
 sudo_rule="$(mktemp)"
 trap 'rm -f -- "$sudo_rule"' EXIT
-printf '%s ALL=(root) NOPASSWD: /usr/bin/systemctl restart %s\n' "$account" "$service" > "$sudo_rule"
+printf '%s ALL=(root) NOPASSWD: /usr/bin/systemctl restart %s, /usr/bin/bash /opt/ritual-crm-actions/live/current/deploy/install-nginx-site.sh\n' "$account" "$service" > "$sudo_rule"
 visudo -cf "$sudo_rule" >/dev/null
 install -o root -g root -m 440 "$sudo_rule" /etc/sudoers.d/ritual-crm-actions
 

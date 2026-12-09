@@ -3598,6 +3598,19 @@ class IPhoneCabinetTests(SimpleTestCase):
         script = (Path(settings.BASE_DIR).parent / "frontend" / "src" / "main.tsx").read_text(encoding="utf-8")
         self.assertNotIn("serviceWorker.register", script)
 
+    def test_nginx_serves_phone_scripts_directly(self):
+        conf = (Path(settings.BASE_DIR).parent / "deploy" / "ritual-crm.site.conf").read_text(encoding="utf-8")
+        self.assertIn("listen 443 ssl http2;", conf)
+        self.assertIn("ssl_buffer_size 16k;", conf)
+        self.assertIn("text/javascript", conf)
+        self.assertIn("root /opt/ritual-crm-actions/live/current/frontend/dist;", conf)
+        self.assertIn("location ^~ /cabinet/", conf)
+        self.assertIn('add_header Cache-Control "public, max-age=31536000, immutable";', conf)
+        self.assertIn("location = /sw.js", conf)
+        self.assertIn('add_header Cache-Control "no-cache";', conf)
+        self.assertNotIn("ssl_buffer_size 1024", conf)
+        self.assertNotIn("/opt/ritual-crm/frontend", conf)
+
     def test_missing_script_is_not_the_html_shell(self):
         from tempfile import TemporaryDirectory
 
@@ -3608,18 +3621,33 @@ class IPhoneCabinetTests(SimpleTestCase):
             (root / "index.html").write_text("<!doctype html><title>Кабинет</title>", encoding="utf-8")
             script = root / "cabinet" / "app.js"
             script.parent.mkdir()
-            script.write_text("console.log(1)\n", encoding="utf-8")
+            body = b"console.log(1)\n" * 50
+            script.write_bytes(body)
+            import gzip
+
+            script.with_name("app.js.gz").write_bytes(gzip.compress(body))
+            (root / "sw.js").write_text("/* worker */\n", encoding="utf-8")
             with override_settings(FRONTEND_DIST=root):
                 page = frontend_app(RequestFactory().get("/"), "")
                 asset = frontend_app(RequestFactory().get("/cabinet/app.js"), "cabinet/app.js")
+                packed = frontend_app(
+                    RequestFactory().get("/cabinet/app.js", HTTP_ACCEPT_ENCODING="gzip"),
+                    "cabinet/app.js",
+                )
                 missing = frontend_app(RequestFactory().get("/cabinet/gone.js"), "cabinet/gone.js")
                 order = frontend_app(RequestFactory().get("/orders/12"), "orders/12")
+                worker = frontend_app(RequestFactory().get("/sw.js"), "sw.js")
         self.assertNotIn("Content-Disposition", page)
         self.assertEqual(page["Cache-Control"], "no-cache")
         self.assertIn("Кабинет", b"".join(page).decode())
         self.assertNotIn("Content-Disposition", asset)
         self.assertIn("immutable", asset["Cache-Control"])
-        self.assertEqual(b"".join(asset), b"console.log(1)\n")
+        self.assertEqual(b"".join(asset), b"console.log(1)\n" * 50)
+        self.assertEqual(packed["Content-Encoding"], "gzip")
+        self.assertNotIn("Content-Disposition", packed)
+        self.assertIn("javascript", packed["Content-Type"])
         self.assertEqual(missing.status_code, 404)
         self.assertEqual(order.status_code, 200)
         self.assertIn("Кабинет", b"".join(order).decode())
+        self.assertEqual(worker["Cache-Control"], "no-cache")
+        self.assertNotIn("Content-Disposition", worker)

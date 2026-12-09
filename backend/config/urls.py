@@ -1,3 +1,6 @@
+import mimetypes
+from pathlib import Path
+
 from django.conf import settings
 from django.contrib import admin
 from django.http import FileResponse, HttpResponse
@@ -19,6 +22,25 @@ def _inside(root, candidate):
     return candidate == root or root in candidate.parents
 
 
+def _cabinet_response(request, path: Path):
+    # The service worker must be revalidated. A year-long cache left phones on the old worker.
+    fresh = path.name in {"index.html", "sw.js", "manifest.webmanifest"}
+    chosen = path
+    encoding = request.META.get("HTTP_ACCEPT_ENCODING", "")
+    compressed = path.with_name(path.name + ".gz")
+    if "gzip" in encoding and compressed.is_file() and compressed.stat().st_size < path.stat().st_size:
+        chosen = compressed
+    content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    response = FileResponse(chosen.open("rb"), content_type=content_type)
+    # Safari on iPhone refuses a module script that carries this header.
+    del response["Content-Disposition"]
+    response["Cache-Control"] = "no-cache" if fresh else "public, max-age=31536000, immutable"
+    if chosen is not path:
+        response["Content-Encoding"] = "gzip"
+        response["Vary"] = "Accept-Encoding"
+    return response
+
+
 def frontend_app(request, asset_path=""):
     dist = settings.FRONTEND_DIST
     index = dist / "index.html"
@@ -32,17 +54,10 @@ def frontend_app(request, asset_path=""):
     if relative:
         candidate = dist / relative
         if candidate.is_file() and _inside(dist, candidate):
-            response = FileResponse(candidate.open("rb"))
-            # Safari on iPhone refuses a module script that carries this header.
-            del response["Content-Disposition"]
-            response["Cache-Control"] = "public, max-age=31536000, immutable"
-            return response
+            return _cabinet_response(request, candidate)
         if "." in relative.rsplit("/", 1)[-1]:
             return HttpResponse(status=404)
-    response = FileResponse(index.open("rb"), content_type="text/html; charset=utf-8")
-    del response["Content-Disposition"]
-    response["Cache-Control"] = "no-cache"
-    return response
+    return _cabinet_response(request, index)
 
 
 if settings.SERVE_FRONTEND:
