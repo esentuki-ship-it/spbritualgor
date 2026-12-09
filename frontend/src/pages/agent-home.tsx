@@ -1967,8 +1967,8 @@ export function AgentOrderPage() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs text-[#8a8a8a]">{stamp(card.created_at)}</p>
-              <h2 className="text-xl">{card.customer_name || "Заказчик не указан"}</h2>
-              <p className="text-[#8a8a8a]">Усопший: {card.deceased?.full_name || card.deceased_name || "не указан"}</p>
+              <h2 className="text-xl">{card.deceased?.full_name || card.deceased_name || "Усопший не указан"}</h2>
+              <p className="text-xs text-[#8a8a8a]">{card.customer_name || "Заказчик не указан"}</p>
             </div>
             <span className="flex flex-col items-end gap-1">
               {card.access.see_settlement ? (

@@ -447,8 +447,8 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
     <div className="space-y-4">
       <PageHeader
         eyebrow={order.number}
-        title={order.customer_name || "Заказ без заказчика"}
-        text={order.appeal ? `Из обращения ${order.appeal.number}` : "Создан напрямую"}
+        title={order.deceased?.full_name || order.deceased_name || "Усопший не указан"}
+        text={`${order.customer_name || "Заказчик не указан"} · ${order.appeal ? `из обращения ${order.appeal.number}` : "создан напрямую"}`}
         action={
           <span className="flex items-center gap-2">
             <TestMark on={order.is_test} />
