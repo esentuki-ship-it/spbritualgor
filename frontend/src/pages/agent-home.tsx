@@ -799,6 +799,9 @@ function SectionGoods({
             <span className="min-w-0 grow">
               {item.sku ? <span className="block text-xs text-[#8a8a8a]">Артикул: {item.sku}</span> : null}
               <span className="block font-medium">{item.name}</span>
+              {item.options?.crematorium ? (
+                <span className="mt-1 inline-block rounded-full bg-[#e7f2ea] px-2 py-0.5 text-xs text-[#1d6b3a]">Подходит в крематорий</span>
+              ) : null}
               <span className="block text-sm text-[#888]">
                 {price ? `${formatMoney(price)} ₽` : "Цена не указана"}
                 {item.unit ? ` · ${item.unit}` : ""}
@@ -920,6 +923,11 @@ function CatalogProductCard({
       <div className="space-y-1 px-4 py-3">
         {item.sku ? <p className="text-xs text-[#8a8a8a]">Артикул: {item.sku}</p> : null}
         <p className="font-medium">{item.name}</p>
+        {item.options?.crematorium ? (
+          <p className="pt-1">
+            <span className="inline-block rounded-full bg-[#e7f2ea] px-2 py-0.5 text-xs text-[#1d6b3a]">Подходит в крематорий</span>
+          </p>
+        ) : null}
         {colors.length ? (
           <div className="pt-2">
             <p className="mb-2 text-sm text-[#666]">Цвет</p>

@@ -539,6 +539,7 @@ export type CatalogItem = {
     sizes?: Array<{ name: string; price: string }>
     heights?: Array<{ name: string; price: string }>
     description?: string
+    crematorium?: boolean
   }
 }
 

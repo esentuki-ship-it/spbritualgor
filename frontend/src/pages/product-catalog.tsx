@@ -146,6 +146,9 @@ function ProductCatalog() {
                         <span className="font-medium">{product.name}</span>
                         <TestMark on={product.is_test} />
                         {product.is_hidden ? <span className="rounded-full bg-paper px-2 py-0.5 text-xs text-muted">Скрыт</span> : null}
+                        {fitsCrematorium(product.options) ? (
+                          <span className="rounded-full bg-[#e7f2ea] px-2 py-0.5 text-xs text-[#1d6b3a]">Подходит в крематорий</span>
+                        ) : null}
                       </div>
                       <p className="text-sm text-muted">{[product.sku && `Арт. ${product.sku}`, product.unit].filter(Boolean).join(" · ")}</p>
                     </div>
@@ -177,6 +180,10 @@ function ProductCatalog() {
       ) : null}
     </div>
   )
+}
+
+function fitsCrematorium(options: unknown) {
+  return Boolean(options && typeof options === "object" && (options as { crematorium?: unknown }).crematorium === true)
 }
 
 function servicePrice(item: ServiceItem) {
@@ -319,7 +326,7 @@ function ProductEditor({ product, sections, initialSection, onClose, onDelete, o
           </div>
           <Field label="Путь или URL фото"><Input maxLength={300} value={form.image} onChange={(event) => change("image", event.target.value)} /></Field>
           {form.image ? <img className="h-24 max-w-full rounded-md bg-paper object-contain" src={form.image} alt="Фото товара" /> : null}
-          <Field label="Варианты товара (JSON)" hint="Поля каталога: colors, lengths, sizes, heights и description.">
+          <Field label="Варианты товара (JSON)" hint="Поля каталога: colors, lengths, sizes, heights, description и crematorium.">
             <Textarea rows={5} spellCheck={false} className="font-mono text-sm" value={form.options} onChange={(event) => change("options", event.target.value)} />
           </Field>
           <div className="flex flex-wrap gap-4 text-sm">

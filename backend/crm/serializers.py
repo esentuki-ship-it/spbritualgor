@@ -85,6 +85,8 @@ class ProductSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError(f"{field}: укажите корректную цену каждого варианта.") from None
         if "description" in value and not isinstance(value["description"], str):
             raise serializers.ValidationError("description: укажите текст.")
+        if "crematorium" in value and not isinstance(value["crematorium"], bool):
+            raise serializers.ValidationError("crematorium: укажите да или нет.")
         return value
 
     def validate(self, attrs):

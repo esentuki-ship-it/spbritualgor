@@ -1469,7 +1469,10 @@ function LinesTab({
                 onClick={() => applyProduct(String(item.id))}
               >
                 <span className="block">{item.name}</span>
-                <span className="text-muted">{item.default_price ? `${formatMoney(item.default_price)} ₽` : "цена в карточке"}</span>
+                {item.options?.crematorium ? (
+                  <span className="mt-1 inline-block rounded-full bg-[#e7f2ea] px-2 py-0.5 text-xs text-[#1d6b3a]">Подходит в крематорий</span>
+                ) : null}
+                <span className="block text-muted">{item.default_price ? `${formatMoney(item.default_price)} ₽` : "цена в карточке"}</span>
               </button>
             ))}
           </div>
