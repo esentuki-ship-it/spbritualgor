@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 
 import { api, setToken, unwrap, useQuery } from "../api.ts"
-import { FormError, FormSaved, LoadError, Loading } from "../components/bits.tsx"
+import { CatalogDescription, FormError, FormSaved, LoadError, Loading } from "../components/bits.tsx"
 import { formatDateTime, formatDay, formatMoney } from "../format.ts"
 import { useMe } from "../shell.tsx"
 import type { CatalogItem, Notice, OrderDetail, OrderListItem, Page, PlaceLists } from "../types.ts"
@@ -802,6 +802,7 @@ function SectionGoods({
               {item.options?.crematorium ? (
                 <span className="mt-1 inline-block rounded-full bg-[#e7f2ea] px-2 py-0.5 text-xs text-[#1d6b3a]">Подходит в крематорий</span>
               ) : null}
+              <CatalogDescription text={item.options?.description} compact />
               <span className="block text-sm text-[#888]">
                 {price ? `${formatMoney(price)} ₽` : "Цена не указана"}
                 {item.unit ? ` · ${item.unit}` : ""}
@@ -927,6 +928,12 @@ function CatalogProductCard({
           <p className="pt-1">
             <span className="inline-block rounded-full bg-[#e7f2ea] px-2 py-0.5 text-xs text-[#1d6b3a]">Подходит в крематорий</span>
           </p>
+        ) : null}
+        {item.options?.description ? (
+          <div className="pt-2">
+            <p className="text-xs text-[#8a8a8a]">Описание</p>
+            <CatalogDescription text={item.options.description} />
+          </div>
         ) : null}
         {colors.length ? (
           <div className="pt-2">

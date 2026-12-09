@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { ApiError, api, downloadFile, refreshCabinet, unwrap, useQuery, withQuery } from "../api.ts"
 import { ContractorDesk } from "../components/contractor-desk.tsx"
 import {
+  CatalogDescription,
   ChoiceSelect,
   Empty,
   Field,
@@ -1472,6 +1473,7 @@ function LinesTab({
                 {item.options?.crematorium ? (
                   <span className="mt-1 inline-block rounded-full bg-[#e7f2ea] px-2 py-0.5 text-xs text-[#1d6b3a]">Подходит в крематорий</span>
                 ) : null}
+                <CatalogDescription text={item.options?.description} compact />
                 <span className="block text-muted">{item.default_price ? `${formatMoney(item.default_price)} ₽` : "цена в карточке"}</span>
               </button>
             ))}

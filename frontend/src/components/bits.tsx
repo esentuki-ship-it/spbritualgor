@@ -187,6 +187,33 @@ export function TextField(props: ComponentProps<typeof Input>) {
   return <Input {...props} />
 }
 
+const UNSUITABLE_NOTE = "Не подходит в крематорий."
+
+export function optionDescription(options: unknown) {
+  if (!options || typeof options !== "object") return ""
+  const text = (options as { description?: unknown }).description
+  return typeof text === "string" ? text : ""
+}
+
+export function CatalogDescription({ text, compact = false }: { text?: string | null; compact?: boolean }) {
+  const value = (text || "").trim()
+  if (!value) return null
+  const noteAt = value.indexOf(UNSUITABLE_NOTE)
+  const body = noteAt >= 0 ? value.slice(0, noteAt).trim() : value
+  const note = noteAt >= 0
+  return (
+    <p className={compact ? "mt-1 text-xs leading-snug text-[#555]" : "text-sm leading-snug text-[#555]"}>
+      {body ? (
+        <span>
+          {body}
+          {note ? " " : ""}
+        </span>
+      ) : null}
+      {note ? <span className="text-[#8a3b2a]">{UNSUITABLE_NOTE}</span> : null}
+    </p>
+  )
+}
+
 export function RecordLink({ to, title, meta, text }: { to: string; title: string; meta?: ReactNode; text?: string }) {
   return (
     <Link to={to} className="block rounded-xl border border-line bg-card px-4 py-3 hover:border-pine/40">

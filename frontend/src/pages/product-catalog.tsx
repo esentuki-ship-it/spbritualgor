@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import { api, useQuery, withQuery } from "../api.ts"
-import { Empty, Field, FormError, FormSaved, LoadError, Loading, PageHeader, Select, TestMark } from "../components/bits.tsx"
+import { CatalogDescription, Empty, Field, FormError, FormSaved, LoadError, Loading, optionDescription, PageHeader, Select, TestMark } from "../components/bits.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog.tsx"
 import { Input } from "../components/ui/input.tsx"
@@ -151,6 +151,7 @@ function ProductCatalog() {
                         ) : null}
                       </div>
                       <p className="text-sm text-muted">{[product.sku && `Арт. ${product.sku}`, product.unit].filter(Boolean).join(" · ")}</p>
+                      <CatalogDescription text={optionDescription(product.options)} compact />
                     </div>
                     <span className="text-sm tabular-nums">{product.default_price !== null ? `${formatMoney(product.default_price)} ₽` : "Цена не задана"}</span>
                     <Button type="button" variant="outline" aria-label={`Изменить ${product.name}`} disabled={!sections.data}
