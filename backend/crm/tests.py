@@ -2397,11 +2397,30 @@ class RoleAccessTests(APITestCase):
         cremona = Product.objects.get(sku="ФКР-6")
         self.assertEqual(cremona.name, 'Гроб "Кремона" 6 гранный')
         self.assertEqual(str(cremona.default_price), "23000.00")
-        self.assertEqual(cremona.options, {"crematorium": True, "description": "Деревянный лакированный гроб."})
+        import json
+        from pathlib import Path
+
+        supplier = json.loads(
+            (Path(__file__).resolve().parent / "data" / "lacquered_standard_descriptions.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(cremona.options["description"], supplier["ФКР-6"]["description"])
+        self.assertIs(cremona.options["crematorium"], True)
+        self.assertIn("Материал: Сосна", cremona.options["description"])
+        dark_elegy = Product.objects.get(sku="Б-4")
+        self.assertIs(dark_elegy.options["crematorium"], False)
+        self.assertIn("Не подходит для крематория", dark_elegy.options["description"])
+        self.assertIn("ЛДСП", dark_elegy.options["description"])
         wooden = Product.objects.filter(section__name="Гробы", is_hidden=False).exclude(group__name="Гробы цинковые")
         self.assertGreater(wooden.count(), 0)
-        self.assertTrue(all(row.options.get("crematorium") is True for row in wooden))
-        self.assertTrue(all(row.options.get("description") and "Не подходит" not in row.options["description"] for row in wooden))
+        for row in wooden:
+            text = row.options.get("description") or ""
+            self.assertTrue(text, row.sku)
+            if row.sku in supplier and supplier[row.sku]["crematorium"] is False:
+                self.assertIs(row.options.get("crematorium"), False)
+                self.assertIn("Не подходит для крематория", text)
+            else:
+                self.assertIs(row.options.get("crematorium"), True, row.sku)
+                self.assertNotIn("Не подходит", text)
         self.assertTrue(all("crematorium" not in row.options for row in zinc))
         self.assertTrue(all("Не подходит в крематорий." in row.options.get("description", "") for row in zinc))
         catalog = agent.get("/api/directories/products/")

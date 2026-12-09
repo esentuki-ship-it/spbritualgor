@@ -187,8 +187,6 @@ export function TextField(props: ComponentProps<typeof Input>) {
   return <Input {...props} />
 }
 
-const UNSUITABLE_NOTE = "Не подходит в крематорий."
-
 export function optionDescription(options: unknown) {
   if (!options || typeof options !== "object") return ""
   const text = (options as { description?: unknown }).description
@@ -198,18 +196,22 @@ export function optionDescription(options: unknown) {
 export function CatalogDescription({ text, compact = false }: { text?: string | null; compact?: boolean }) {
   const value = (text || "").trim()
   if (!value) return null
-  const noteAt = value.indexOf(UNSUITABLE_NOTE)
-  const body = noteAt >= 0 ? value.slice(0, noteAt).trim() : value
-  const note = noteAt >= 0
+  const nodes = []
+  let last = 0
+  for (const match of value.matchAll(/Не подходит (?:для крематория|в крематорий)\.?/g)) {
+    const index = match.index ?? 0
+    if (index > last) nodes.push(<span key={`t${last}`}>{value.slice(last, index)}</span>)
+    nodes.push(
+      <span key={`n${index}`} className="text-[#8a3b2a]">
+        {match[0]}
+      </span>,
+    )
+    last = index + match[0].length
+  }
+  if (last < value.length) nodes.push(<span key={`t${last}`}>{value.slice(last)}</span>)
   return (
-    <p className={compact ? "mt-1 text-xs leading-snug text-[#555]" : "text-sm leading-snug text-[#555]"}>
-      {body ? (
-        <span>
-          {body}
-          {note ? " " : ""}
-        </span>
-      ) : null}
-      {note ? <span className="text-[#8a3b2a]">{UNSUITABLE_NOTE}</span> : null}
+    <p className={compact ? "mt-1 line-clamp-4 whitespace-pre-line text-xs leading-snug text-[#555]" : "whitespace-pre-line text-sm leading-snug text-[#555]"}>
+      {nodes}
     </p>
   )
 }
