@@ -1990,12 +1990,12 @@ class RoleAccessTests(APITestCase):
         full_wreaths = next(row for row in full.data["results"] if row["name"] == "Венки ритуальные")
         self.assertEqual(
             [row["name"] for row in full_wreaths["groups"]],
-            ["Элитные венки", "Венки Стандарт", "V-класс", "Авторские венки"],
+            ["Элитные венки", "Венки Стандарт", "V-класс", "Авторские венки", "Венки Эконом", "Венки Заказ"],
         )
         full_live_flowers = next(row for row in full.data["results"] if row["name"] == "Венки из живых цветов")
         self.assertEqual(
             [row["name"] for row in full_live_flowers["groups"]],
-            ["Композиции из живых цветов", "Венки из живых цветов"],
+            ["Композиции из живых цветов", "Венки из живых цветов", "Букеты", "Корзины", "Гирлянды"],
         )
         accessory_groups = [
             "Таблички",
@@ -2018,14 +2018,14 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(empty["Фурнитура"], [])
         self.assertEqual(
             [row["name"] for row in empty["Венки из живых цветов"]],
-            ["Композиции из живых цветов", "Венки из живых цветов"],
+            ["Композиции из живых цветов", "Венки из живых цветов", "Букеты", "Корзины", "Гирлянды"],
         )
         self.assertEqual([row["name"] for row in empty["Аксессуары и фоторамки"]], accessory_groups)
         self.assertEqual([row["name"] for row in empty["Одежда ритуальная"]], clothing_groups)
         wreaths = next(row for row in sections.data["results"] if row["name"] == "Венки ритуальные")
         self.assertEqual(
             [row["name"] for row in wreaths["groups"]],
-            ["Элитные венки", "Венки Стандарт", "V-класс", "Авторские венки"],
+            ["Элитные венки", "Венки Стандарт", "V-класс", "Авторские венки", "Венки Эконом", "Венки Заказ"],
         )
         coffins = next(row for row in sections.data["results"] if row["name"] == "Гробы")
         self.assertEqual(
@@ -2080,14 +2080,17 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(str(textile.default_price), "2200.00")
         self.assertFalse(textile.is_hidden)
         visible = Product.objects.filter(section__name="Текстиль в гроб", is_hidden=False)
-        self.assertEqual(visible.count(), 36)
+        self.assertEqual(visible.count(), 58)
         batiste = Product.objects.get(sku="ПР-005")
         self.assertEqual(batiste.name, 'Набор для погребения "Батист" с вышивкой и атласной лентой')
         self.assertEqual(str(batiste.default_price), "8500.00")
         self.assertEqual(batiste.group.name, "Комплекты")
         self.assertFalse(batiste.is_hidden)
         self.assertEqual(batiste.image, "/catalog/tekstil-v-grob/pr-005.jpg")
-        self.assertEqual(set(visible.values_list("group__name", flat=True)), {"Комплекты"})
+        self.assertEqual(
+            set(visible.values_list("group__name", flat=True)),
+            {"Комплекты", "Подушки", "Покрывала", "Постель"},
+        )
         cross = Product.objects.get(sku="ПР-047")
         self.assertEqual(cross.options["colors"], ["Белый (Серебро)", "Золотой"])
         clothing = Product.objects.get(sku="о-021")
@@ -2128,8 +2131,14 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(grave.options["colors"], ["Светлый", "Темный"])
         self.assertEqual(str(grave.default_price), "8950.00")
         crosses = Product.objects.filter(section__name="Кресты на могилу", is_hidden=False)
-        self.assertEqual(crosses.count(), 29)
-        self.assertEqual(set(crosses.values_list("group__name", flat=True)), {"Сосновые кресты"})
+        self.assertEqual(crosses.count(), 46)
+        self.assertEqual(
+            set(crosses.values_list("group__name", flat=True)),
+            {"Сосновые кресты", "Металлические кресты", "Дубовые кресты", "Мусульманские столбики", "Бюджетные кресты"},
+        )
+        self.assertEqual(Product.objects.get(sku="КМ-010").group.name, "Металлические кресты")
+        self.assertEqual(str(Product.objects.get(sku="КМ-010").default_price), "3500.00")
+        self.assertIn("Высота - 190 см", Product.objects.get(sku="КМ-010").options["description"])
         hidden_urn = Product.objects.get(sku="ТР-01")
         self.assertEqual(hidden_urn.section.name, "Урны для праха")
         self.assertFalse(hidden_urn.is_hidden)
@@ -2206,7 +2215,8 @@ class RoleAccessTests(APITestCase):
         wide = Product.objects.get(sku="Виэ-23")
         self.assertEqual([row["name"] for row in wide.options["heights"]], ["110", "120"])
         standard = Product.objects.filter(group__name="Венки Стандарт", is_hidden=False)
-        self.assertEqual(standard.count(), 15)
+        self.assertEqual(standard.count(), 16)
+        self.assertEqual(Product.objects.get(sku="Вис-16").name, 'Венок "Стандарт" №16')
         self.assertEqual(set(standard.values_list("section__name", flat=True)), {"Венки ритуальные"})
         self.assertFalse(Product.objects.get(sku="Вис-01").is_hidden)
         usual = Product.objects.get(sku="Вис-06")
@@ -2486,7 +2496,7 @@ class RoleAccessTests(APITestCase):
         for section_id, section_prices in by_section.items():
             self.assertEqual(section_prices, sorted(section_prices, reverse=True), section_id)
         catalog_products = Product.objects.filter(section__isnull=False)
-        self.assertEqual(catalog_products.filter(is_hidden=False).count(), 397)
+        self.assertEqual(catalog_products.filter(is_hidden=False).count(), 481)
         self.assertEqual(
             set(catalog_products.filter(is_hidden=True).values_list("sku", flat=True)),
             {"УП-1", "Виэ-б/н"},
@@ -2515,7 +2525,7 @@ class RoleAccessTests(APITestCase):
         )
         self.assertEqual(
             set(Product.objects.filter(section__name="Текстиль в гроб").values_list("group__name", flat=True)),
-            {"Комплекты"},
+            {"Комплекты", "Подушки", "Покрывала", "Постель"},
         )
         furniture = Product.objects.filter(section__name="Фурнитура", is_hidden=False)
         self.assertEqual(furniture.count(), 10)
