@@ -4,7 +4,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import override_settings
+from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
@@ -3586,3 +3586,40 @@ class RoleAccessTests(APITestCase):
         own_kpi = agent.get("/api/kpi/")
         self.assertEqual(own_kpi.data["agents"][0]["orders_total"], "550000.00")
         self.assertEqual(own_kpi.data["agents"][0]["agent_percent"], "90000.00")
+
+
+class IPhoneCabinetTests(SimpleTestCase):
+    def test_coop_does_not_blank_iphone_safari(self):
+        self.assertIsNone(settings.SECURE_CROSS_ORIGIN_OPENER_POLICY)
+
+    def test_phone_worker_does_not_intercept_scripts(self):
+        worker = (Path(settings.BASE_DIR).parent / "frontend" / "public" / "sw.js").read_text(encoding="utf-8")
+        self.assertNotIn("event.respondWith", worker)
+        script = (Path(settings.BASE_DIR).parent / "frontend" / "src" / "main.tsx").read_text(encoding="utf-8")
+        self.assertNotIn("serviceWorker.register", script)
+
+    def test_missing_script_is_not_the_html_shell(self):
+        from tempfile import TemporaryDirectory
+
+        from config.urls import frontend_app
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "index.html").write_text("<!doctype html><title>Кабинет</title>", encoding="utf-8")
+            script = root / "cabinet" / "app.js"
+            script.parent.mkdir()
+            script.write_text("console.log(1)\n", encoding="utf-8")
+            with override_settings(FRONTEND_DIST=root):
+                page = frontend_app(RequestFactory().get("/"), "")
+                asset = frontend_app(RequestFactory().get("/cabinet/app.js"), "cabinet/app.js")
+                missing = frontend_app(RequestFactory().get("/cabinet/gone.js"), "cabinet/gone.js")
+                order = frontend_app(RequestFactory().get("/orders/12"), "orders/12")
+        self.assertNotIn("Content-Disposition", page)
+        self.assertEqual(page["Cache-Control"], "no-cache")
+        self.assertIn("Кабинет", b"".join(page).decode())
+        self.assertNotIn("Content-Disposition", asset)
+        self.assertIn("immutable", asset["Cache-Control"])
+        self.assertEqual(b"".join(asset), b"console.log(1)\n")
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(order.status_code, 200)
+        self.assertIn("Кабинет", b"".join(order).decode())

@@ -32,8 +32,17 @@ def frontend_app(request, asset_path=""):
     if relative:
         candidate = dist / relative
         if candidate.is_file() and _inside(dist, candidate):
-            return FileResponse(candidate.open("rb"))
-    return FileResponse(index.open("rb"), content_type="text/html; charset=utf-8")
+            response = FileResponse(candidate.open("rb"))
+            # Safari on iPhone refuses a module script that carries this header.
+            del response["Content-Disposition"]
+            response["Cache-Control"] = "public, max-age=31536000, immutable"
+            return response
+        if "." in relative.rsplit("/", 1)[-1]:
+            return HttpResponse(status=404)
+    response = FileResponse(index.open("rb"), content_type="text/html; charset=utf-8")
+    del response["Content-Disposition"]
+    response["Cache-Control"] = "no-cache"
+    return response
 
 
 if settings.SERVE_FRONTEND:

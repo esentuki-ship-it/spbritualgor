@@ -4,6 +4,11 @@ import { defineConfig } from "vite"
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    // The installed phone worker only intercepts /assets. A new directory
+    // lets the next page load past that worker.
+    assetsDir: "cabinet",
+  },
   server: {
     host: "0.0.0.0",
     port: 43123,

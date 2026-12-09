@@ -6,12 +6,20 @@ import type { Page } from "./types.ts"
 const TOKEN_KEY = "ritual.token"
 
 export function getToken() {
-  return sessionStorage.getItem(TOKEN_KEY)
+  try {
+    return sessionStorage.getItem(TOKEN_KEY)
+  } catch {
+    return null
+  }
 }
 
 export function setToken(token: string | null) {
-  if (token) sessionStorage.setItem(TOKEN_KEY, token)
-  else sessionStorage.removeItem(TOKEN_KEY)
+  try {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token)
+    else sessionStorage.removeItem(TOKEN_KEY)
+  } catch {
+    return
+  }
 }
 
 export class ApiError extends Error {

@@ -330,7 +330,7 @@ function AgentFrame({
   const positions = cartCount ?? loadCart().length
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-[920px] flex-col bg-[#f3f0e8] text-[#2b2b2b]">
-      <header className="sticky top-0 z-20 grid grid-cols-[auto_1fr_auto] items-center gap-2 bg-[#111] px-3 py-3 text-white">
+      <header className="sticky top-0 z-20 grid grid-cols-[auto_1fr_auto] items-center gap-2 bg-[#111] px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 text-white">
         {home ? (
           <Mark />
         ) : (
@@ -362,8 +362,8 @@ function AgentFrame({
           ))}
         </div>
       ) : null}
-      <div className="flex-1 px-3 pt-3 pb-24">{children}</div>
-      <nav className="fixed bottom-0 left-1/2 z-20 grid w-full max-w-[920px] -translate-x-1/2 grid-cols-4 border-t border-[#ece7df] bg-white px-1 pt-1.5 pb-2">
+      <div className="flex-1 px-3 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))]">{children}</div>
+      <nav className="fixed bottom-0 left-1/2 z-20 grid w-full max-w-[920px] -translate-x-1/2 grid-cols-4 border-t border-[#ece7df] bg-white px-1 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         {(
           [
             ["home", "Главная", "home"],
@@ -1138,7 +1138,7 @@ function CartScreen({
         </article>
       ))}
       {unpriced.length ? <p className="text-sm text-[#8a8a8a]">Позиции без фиксированной суммы в итог не входят и в заказ не переносятся.</p> : null}
-      <div className="fixed bottom-14 left-1/2 z-20 flex w-full max-w-[920px] -translate-x-1/2 items-center bg-[#1d4e89] px-4 py-3 text-white">
+      <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 flex w-full max-w-[920px] -translate-x-1/2 items-center bg-[#1d4e89] px-4 py-3 text-white">
         <span className="w-24 text-sm">
           {lines.length} {goodsWord(lines.length)}
         </span>
@@ -1513,7 +1513,7 @@ function CheckoutScreen({
           Открыть {created.number} в истории
         </button>
       ) : null}
-      <div className="fixed bottom-14 left-1/2 z-20 w-full max-w-[920px] -translate-x-1/2 bg-[#1d4e89] px-4 py-3 text-center">
+      <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-full max-w-[920px] -translate-x-1/2 bg-[#1d4e89] px-4 py-3 text-center">
         <button type="button" disabled={pending} className="text-sm font-medium text-white disabled:opacity-60" onClick={() => void submit()}>
           {pending ? "Загружаю…" : "Оформить заказ"}
         </button>

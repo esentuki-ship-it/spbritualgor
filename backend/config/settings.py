@@ -20,6 +20,8 @@ CSRF_TRUSTED_ORIGINS = [
     item.strip() for item in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if item.strip()
 ]
 SERVE_FRONTEND = os.environ.get("SERVE_FRONTEND", "0") == "1"
+# same-origin makes iPhone Safari replace the cabinet with a blank page.
+SECURE_CROSS_ORIGIN_OPENER_POLICY = None
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     USE_X_FORWARDED_HOST = True

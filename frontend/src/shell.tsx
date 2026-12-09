@@ -271,7 +271,7 @@ export function Shell() {
         )}
         <div className="min-w-0">
           {desk ? null : (
-          <header className="border-b border-line bg-pine text-cream md:hidden">
+          <header className="border-b border-line bg-pine pt-[env(safe-area-inset-top)] text-cream md:hidden">
             <div className="flex items-center justify-between px-4 py-3">
               <p className="flex items-center gap-2 font-serif text-2xl">
                 <img src="/brand-mark.png" alt="" width={32} height={32} className="h-8 w-8 rounded-md bg-white object-contain" />

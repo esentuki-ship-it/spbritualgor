@@ -30,7 +30,7 @@ export function LoginPage() {
 
   return (
     <div className="grid min-h-screen md:grid-cols-2">
-      <section className="flex flex-col justify-center bg-pine px-6 py-8 text-cream md:px-12">
+      <section className="flex flex-col justify-center bg-pine px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-8 text-cream md:px-12">
         <img src="/brand-mark.png" alt="" width={72} height={72} className="mb-4 h-[4.5rem] w-[4.5rem] rounded-lg bg-white object-contain" />
         <h1 className="max-w-md font-serif text-5xl leading-tight">Кабинет ритуальной службы</h1>
       </section>
