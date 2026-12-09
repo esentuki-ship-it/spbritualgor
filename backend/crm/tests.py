@@ -1945,6 +1945,16 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(back.data["agent"]["id"], self.agent.id)
         self.assertEqual(back.data["stage"], Order.Stage.HANDED_TO_AGENT)
 
+    def crematorium_from_supplier_text(self, text):
+        import re
+
+        lowered = text.lower().replace("ё", "е")
+        for match in re.finditer(r"не\s+подходит|подходит", lowered):
+            window = lowered[match.start() : match.start() + 120]
+            if "кремат" in window or "кремац" in window:
+                return not match.group(0).startswith("не")
+        return None
+
     def test_agent_catalog_sections_and_closed_card(self):
         from .models import CatalogSection
 
@@ -2327,7 +2337,9 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(color_price, Decimal("92000.00"))
         self.assertIn("Венге", color_label)
         vegas = Product.objects.get(sku="ФВ-2")
-        self.assertEqual(vegas.options, {"crematorium": True, "description": "Деревянный двухкрышечный гроб."})
+        self.assertIn("Не подходит для крематория", vegas.options["description"])
+        self.assertIs(vegas.options["crematorium"], False)
+        self.assertEqual(set(vegas.options), {"crematorium", "description"})
         self.assertEqual(str(vegas.default_price), "150000.00")
         halves = Product.objects.filter(group__name="Гробы лакированные колоды (полуторные)", is_hidden=False)
         self.assertEqual(set(halves.values_list("sku", flat=True)), {"ФТРК-6", "ФСК-4", "ФПУК-4", "ФКЛК-6 С/Т", "ФСИК-6В", "ФВРК-6", "ФБК-6 ТМ/СМ/ТГ/СГ"})
@@ -2335,7 +2347,8 @@ class RoleAccessTests(APITestCase):
         chest = Product.objects.get(sku="ФТРК-6")
         self.assertEqual(chest.name, 'Гроб "ТРУНА" 6 гранный колода')
         self.assertEqual(str(chest.default_price), "29000.00")
-        self.assertEqual(chest.options, {"crematorium": True, "description": "Деревянный лакированный гроб, колода."})
+        self.assertIn("Не подходит для крематория", chest.options["description"])
+        self.assertIs(chest.options["crematorium"], False)
         classic = Product.objects.get(sku="ФКЛК-6 С/Т")
         self.assertEqual(classic.options["colors"], ["Светлая", "Темная"])
         self.assertEqual(classic.options["lengths"], ["1.8", "1.9", "2.0", "2.1"])
@@ -2363,10 +2376,9 @@ class RoleAccessTests(APITestCase):
         child_box = Product.objects.get(sku="ЯЦД")
         self.assertEqual(child_box.name, "Ящик цинковый под гроб детский")
         self.assertEqual(str(child_box.default_price), "12000.00")
-        self.assertEqual(
-            child_box.options,
-            {"description": "Цинковый ящик для перевозки. Не подходит в крематорий."},
-        )
+        self.assertIn("135см - длина", child_box.options["description"])
+        self.assertNotIn("crematorium", child_box.options)
+        self.assertNotIn("Не подходит", child_box.options["description"])
         body_box = Product.objects.get(sku="ЯЦТ")
         self.assertEqual(body_box.options["lengths"], ["1.8", "1.9", "2.0"])
         body_label, _unit, body_price = catalog_line_price(body_box, {"length": "2.0"})
@@ -2401,28 +2413,44 @@ class RoleAccessTests(APITestCase):
         from pathlib import Path
 
         supplier = json.loads(
-            (Path(__file__).resolve().parent / "data" / "lacquered_standard_descriptions.json").read_text(encoding="utf-8")
+            (Path(__file__).resolve().parent / "data" / "grs_descriptions.json").read_text(encoding="utf-8")
         )
-        self.assertEqual(cremona.options["description"], supplier["ФКР-6"]["description"])
+        self.assertEqual(cremona.options["description"], supplier["ФКР-6"])
         self.assertIs(cremona.options["crematorium"], True)
         self.assertIn("Материал: Сосна", cremona.options["description"])
         dark_elegy = Product.objects.get(sku="Б-4")
         self.assertIs(dark_elegy.options["crematorium"], False)
         self.assertIn("Не подходит для крематория", dark_elegy.options["description"])
         self.assertIn("ЛДСП", dark_elegy.options["description"])
+        self.assertIn("МДФ", dark_elegy.options["description"])
         wooden = Product.objects.filter(section__name="Гробы", is_hidden=False).exclude(group__name="Гробы цинковые")
         self.assertGreater(wooden.count(), 0)
         for row in wooden:
             text = row.options.get("description") or ""
-            self.assertTrue(text, row.sku)
-            if row.sku in supplier and supplier[row.sku]["crematorium"] is False:
-                self.assertIs(row.options.get("crematorium"), False)
-                self.assertIn("Не подходит для крематория", text)
-            else:
+            self.assertEqual(text, supplier[row.sku], row.sku)
+            verdict = self.crematorium_from_supplier_text(text)
+            if verdict is None:
                 self.assertIs(row.options.get("crematorium"), True, row.sku)
-                self.assertNotIn("Не подходит", text)
+            else:
+                self.assertIs(row.options.get("crematorium"), verdict, row.sku)
         self.assertTrue(all("crematorium" not in row.options for row in zinc))
-        self.assertTrue(all("Не подходит в крематорий." in row.options.get("description", "") for row in zinc))
+        self.assertTrue(all(row.options.get("description") == supplier[row.sku] for row in zinc))
+        visible = Product.objects.filter(is_hidden=False).exclude(sku="")
+        self.assertEqual(
+            set(visible.exclude(sku__in=supplier).values_list("sku", flat=True)),
+            {"ВИА-15", "Виэ-01", "Виэ-08", "Виэ-11"},
+        )
+        for row in Product.objects.filter(sku__in=supplier):
+            self.assertEqual(row.options.get("description"), supplier[row.sku], row.sku)
+        metal = Product.objects.get(sku="Р-005")
+        plain_twist = Product.objects.get(sku="Р-003")
+        self.assertEqual(metal.options.get("description"), "Закрутка на гроб металл")
+        self.assertNotIn("crematorium", metal.options)
+        self.assertEqual(plain_twist.options.get("description"), "Закрутка на гроб")
+        retouch = Product.objects.get(name="Дополнительная ретушь фото", sku="")
+        self.assertEqual(retouch.options.get("description"), "Дополнительная ретушь фото")
+        cast_plate = Product.objects.get(name="Табличка на крест литая", sku="")
+        self.assertEqual(cast_plate.options.get("description"), "Табличка на крест литая")
         catalog = agent.get("/api/directories/products/")
         self.assertEqual(catalog.data["count"], Product.objects.filter(is_hidden=False).count())
         self.assertEqual(len(catalog.data["results"]), catalog.data["count"])
@@ -2619,9 +2647,12 @@ class RoleAccessTests(APITestCase):
         self.assertFalse(atlas.is_hidden)
         self.assertEqual(atlas.name, '"Чехол" Атлас')
         self.assertEqual(str(atlas.default_price), "14500.00")
-        self.assertEqual(atlas.options, {"crematorium": True, "description": "Деревянный гроб с тканевой обивкой."})
-        blank_text = blank.options.get("description")
-        self.assertEqual(blank_text, "Деревянная заготовка без обивки.")
+        self.assertIn("Цвета в наличии", atlas.options["description"])
+        self.assertIs(atlas.options["crematorium"], True)
+        self.assertEqual(blank.options.get("description"), 'Заготовка "Мусульманская" не обитая')
+        self.assertIn("Подходит в крематорий", product.options["description"])
+        self.assertIn("Домовина", product.options["description"])
+        self.assertIs(product.options["crematorium"], True)
         self.assertIn("Бордо", product.options["colors"])
         self.assertIn("1.90", product.options["lengths"])
         agent = self.as_user(self.agent)

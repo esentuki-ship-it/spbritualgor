@@ -198,7 +198,7 @@ export function CatalogDescription({ text, compact = false }: { text?: string | 
   if (!value) return null
   const nodes = []
   let last = 0
-  for (const match of value.matchAll(/Не подходит (?:для крематория|в крематорий)\.?/g)) {
+  for (const match of value.matchAll(/не подходит (?:для кремации|для крематория|в крематорий)\.?/gi)) {
     const index = match.index ?? 0
     if (index > last) nodes.push(<span key={`t${last}`}>{value.slice(last, index)}</span>)
     nodes.push(
