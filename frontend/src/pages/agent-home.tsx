@@ -170,6 +170,10 @@ const serviceGroups: Array<{ title: string; items: ServiceItem[] }> = [
           "доставка урны по согласованному адресу с заказчиком в пределах КАД",
         ],
       },
+      {
+        name: "Услуги по погребению. Пакет ВИП",
+        price: 50000,
+      },
     ],
   },
 ]
@@ -458,6 +462,7 @@ export function AgentDesk() {
   const sectionParam = params.get("section")
   const productParam = params.get("product")
   const [cart, setCart] = useState<CartLine[]>(() => loadCart())
+  const [orderSent, setOrderSent] = useState(false)
 
   function updateCart(next: CartLine[]) {
     saveCart(next)
@@ -475,6 +480,7 @@ export function AgentDesk() {
   }
 
   function open(next: Screen, section?: string, product?: string) {
+    setOrderSent(false)
     const search = new URLSearchParams()
     if (next !== "home") search.set("screen", next)
     if (section) search.set("section", section)
@@ -501,7 +507,9 @@ export function AgentDesk() {
         : screen === "cart"
           ? "Корзина"
           : screen === "checkout"
-            ? "Оформление заказа"
+            ? orderSent
+              ? "Заказ отправлен"
+              : "Оформление заказа"
             : screen === "services"
               ? "Услуги"
               : undefined
@@ -513,7 +521,7 @@ export function AgentDesk() {
       screen={screen}
       compactBack={screen === "services"}
       onBack={() => {
-        if (screen === "checkout") open("cart")
+        if (screen === "checkout") open(orderSent ? "history" : "cart")
         else if (screen === "goods" && productParam) open("goods", sectionParam ?? undefined)
         else if (screen === "goods" && sectionParam) open("goods")
         else open("home")
@@ -541,6 +549,7 @@ export function AgentDesk() {
           lines={cart}
           onChange={updateCart}
           onDone={() => open("history")}
+          onSent={() => setOrderSent(true)}
         />
       ) : null}
     </AgentFrame>
@@ -1280,10 +1289,12 @@ function CheckoutScreen({
   lines,
   onChange,
   onDone,
+  onSent,
 }: {
   lines: CartLine[]
   onChange: (next: CartLine[]) => void
   onDone: () => void
+  onSent: () => void
 }) {
   const orders = useQuery<Page<OrderListItem>>("/api/orders/")
   const morgues = useQuery<PlaceLists>("/api/orders/checkout/")
@@ -1292,7 +1303,7 @@ function CheckoutScreen({
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [created, setCreated] = useState<{ id: number; number: string } | null>(null)
+  const [created, setCreated] = useState<{ id: number; number: string; created_at: string } | null>(null)
   const priced = lines.filter((line) => typeof line.price === "number")
   const total = priced.reduce((sum, line) => sum + (line.price as number) * line.quantity, 0)
   const rows = orders.data ? unwrap(orders.data) : []
@@ -1351,7 +1362,7 @@ function CheckoutScreen({
     setNotice(null)
     setError(null)
     try {
-      const order = await api<{ id: number; number: string }>("/api/orders/checkout/", {
+      const order = await api<{ id: number; number: string; created_at: string }>("/api/orders/checkout/", {
         method: "POST",
         body: {
           customer_name: draft.customerName,
@@ -1392,12 +1403,25 @@ function CheckoutScreen({
       sessionStorage.removeItem(CHECKOUT_STORAGE)
       setDraft(emptyDraft())
       setCreated(order)
-      setNotice(`Заказ ${order.number} загружен в систему.`)
+      onSent()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Заказ не оформлен.")
     } finally {
       setPending(false)
     }
+  }
+
+  if (created) {
+    return (
+      <div className="flex min-h-[70vh] flex-col items-center justify-center px-6 text-center">
+        <p className="font-serif text-4xl">Заказ отправлен</p>
+        <p className="mt-6 text-lg">№ {created.number}</p>
+        <p className="mt-2 text-sm text-[#8a8a8a]">{stamp(created.created_at)}</p>
+        <button type="button" className="mt-8 rounded-xl bg-[#1d4e89] px-5 py-3 text-sm text-white" onClick={onDone}>
+          К истории заказов
+        </button>
+      </div>
+    )
   }
 
   const inputClass = "w-full bg-transparent text-left text-sm outline-none"
@@ -1571,11 +1595,6 @@ function CheckoutScreen({
       </section>
       <FormSaved message={notice} />
       <FormError message={error} />
-      {created ? (
-        <button type="button" className="text-sm text-[#1d4e89] underline" onClick={onDone}>
-          Открыть {created.number} в истории
-        </button>
-      ) : null}
       <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-full max-w-[920px] -translate-x-1/2 bg-[#1d4e89] px-4 py-3 text-center">
         <button type="button" disabled={pending} className="text-sm font-medium text-white disabled:opacity-60" onClick={() => void submit()}>
           {pending ? "Загружаю…" : "Оформить заказ"}

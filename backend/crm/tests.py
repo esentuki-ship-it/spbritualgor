@@ -1120,6 +1120,9 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(catalog.status_code, 200, catalog.data)
         names = [item["name"] for group in catalog.data for item in group["items"]]
         self.assertIn("Услуги по погребению. Пакет №1", names)
+        self.assertIn("Услуги по погребению. Пакет ВИП", names)
+        vip = next(item for group in catalog.data for item in group["items"] if item["name"] == "Услуги по погребению. Пакет ВИП")
+        self.assertEqual(vip["price"], "50000.00")
         distance = next(item for group in catalog.data for item in group["items"] if item["name"] == "Перевозка транспортом за пределами КАД")
         self.assertEqual(distance["price"], "75.00")
         route = next(item for group in catalog.data for item in group["items"] if item["name"] == "Маршрут 2 П8 (морг — П8 — крематорий)")
@@ -1990,12 +1993,12 @@ class RoleAccessTests(APITestCase):
         full_wreaths = next(row for row in full.data["results"] if row["name"] == "Венки ритуальные")
         self.assertEqual(
             [row["name"] for row in full_wreaths["groups"]],
-            ["Элитные венки", "Венки Стандарт", "V-класс", "Авторские венки", "Венки Эконом", "Венки Заказ"],
+            ["Элитные венки", "Венки Стандарт", "V-класс", "Авторские венки", "Венки Эконом", "Венки Заказ", "Букеты"],
         )
         full_live_flowers = next(row for row in full.data["results"] if row["name"] == "Венки из живых цветов")
         self.assertEqual(
             [row["name"] for row in full_live_flowers["groups"]],
-            ["Композиции из живых цветов", "Венки из живых цветов", "Букеты", "Корзины", "Гирлянды"],
+            ["Композиции из живых цветов", "Венки из живых цветов", "Корзины", "Гирлянды"],
         )
         accessory_groups = [
             "Таблички",
@@ -2018,14 +2021,14 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(empty["Фурнитура"], [])
         self.assertEqual(
             [row["name"] for row in empty["Венки из живых цветов"]],
-            ["Композиции из живых цветов", "Венки из живых цветов", "Букеты", "Корзины", "Гирлянды"],
+            ["Композиции из живых цветов", "Венки из живых цветов", "Корзины", "Гирлянды"],
         )
         self.assertEqual([row["name"] for row in empty["Аксессуары и фоторамки"]], accessory_groups)
         self.assertEqual([row["name"] for row in empty["Одежда ритуальная"]], clothing_groups)
         wreaths = next(row for row in sections.data["results"] if row["name"] == "Венки ритуальные")
         self.assertEqual(
             [row["name"] for row in wreaths["groups"]],
-            ["Элитные венки", "Венки Стандарт", "V-класс", "Авторские венки", "Венки Эконом", "Венки Заказ"],
+            ["Элитные венки", "Венки Стандарт", "V-класс", "Авторские венки", "Венки Эконом", "Венки Заказ", "Букеты"],
         )
         coffins = next(row for row in sections.data["results"] if row["name"] == "Гробы")
         self.assertEqual(
@@ -2041,6 +2044,9 @@ class RoleAccessTests(APITestCase):
         )
         from .models import Product
 
+        bouquet = Product.objects.get(sku="БУ-15")
+        self.assertEqual(bouquet.section.name, "Венки ритуальные")
+        self.assertEqual(bouquet.group.name, "Букеты")
         cross = Product.objects.get(sku="ПР-047")
         silver = self.checkout_with_line(agent, {"product_id": cross.id, "color": "Белый (Серебро)", "price": "1.00"})
         self.assertEqual(silver.status_code, 201, silver.data)
@@ -2668,6 +2674,10 @@ class RoleAccessTests(APITestCase):
         burial = self.checkout_with_line(agent, {"name": "Организация захоронения урны", "quantity": "1", "price": "1.00"})
         self.assertEqual(burial.status_code, 201, burial.data)
         self.assertEqual(burial.data["lines"][0]["price"], "5500.00")
+        vip = self.checkout_with_line(agent, {"name": "Услуги по погребению. Пакет ВИП", "quantity": "1", "price": "1.00"})
+        self.assertEqual(vip.status_code, 201, vip.data)
+        self.assertEqual(vip.data["lines"][0]["name"], "Услуги по погребению. Пакет ВИП")
+        self.assertEqual(vip.data["lines"][0]["price"], "50000.00")
         self.own.stage = Order.Stage.COMPLETED
         self.own.save(update_fields=["stage"])
         closed = agent.post(f"/api/orders/{self.own.id}/lines/", {"product_id": product.id}, format="json")
