@@ -2137,10 +2137,18 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(grave.options["colors"], ["Светлый", "Темный"])
         self.assertEqual(str(grave.default_price), "8950.00")
         crosses = Product.objects.filter(section__name="Кресты на могилу", is_hidden=False)
-        self.assertEqual(crosses.count(), 46)
+        self.assertEqual(crosses.count(), 50)
         self.assertEqual(
             set(crosses.values_list("group__name", flat=True)),
-            {"Сосновые кресты", "Металлические кресты", "Дубовые кресты", "Мусульманские столбики", "Бюджетные кресты"},
+            {
+                "Сосновые кресты",
+                "Металлические кресты",
+                "Дубовые кресты",
+                "Мусульманские столбики",
+                "Бюджетные кресты",
+                "Кресты из лиственницы",
+                "Кресты из ясеня",
+            },
         )
         self.assertEqual(Product.objects.get(sku="КМ-010").group.name, "Металлические кресты")
         self.assertEqual(str(Product.objects.get(sku="КМ-010").default_price), "3500.00")
@@ -2476,7 +2484,7 @@ class RoleAccessTests(APITestCase):
         visible = Product.objects.filter(is_hidden=False).exclude(sku="")
         self.assertEqual(
             set(visible.exclude(sku__in=supplier).values_list("sku", flat=True)),
-            {"ВИА-15", "Виэ-01", "Виэ-08", "Виэ-11"},
+            {"ВИА-15", "Виэ-01", "Виэ-08", "Виэ-11", "КДЛ-120", "КДЯ-04", "КДЯ-10", "КДД-180Г"},
         )
         for row in Product.objects.filter(sku__in=supplier):
             self.assertEqual(row.options.get("description"), supplier[row.sku], row.sku)
@@ -2502,7 +2510,7 @@ class RoleAccessTests(APITestCase):
         for section_id, section_prices in by_section.items():
             self.assertEqual(section_prices, sorted(section_prices, reverse=True), section_id)
         catalog_products = Product.objects.filter(section__isnull=False)
-        self.assertEqual(catalog_products.filter(is_hidden=False).count(), 481)
+        self.assertEqual(catalog_products.filter(is_hidden=False).count(), 485)
         self.assertEqual(
             set(catalog_products.filter(is_hidden=True).values_list("sku", flat=True)),
             {"УП-1", "Виэ-б/н"},
@@ -3657,6 +3665,21 @@ class RoleAccessTests(APITestCase):
         own_kpi = agent.get("/api/kpi/")
         self.assertEqual(own_kpi.data["agents"][0]["orders_total"], "550000.00")
         self.assertEqual(own_kpi.data["agents"][0]["agent_percent"], "90000.00")
+
+    def test_grave_cross_cards_use_the_new_photos(self):
+        from .models import Product
+
+        expected = {
+            "КДЛ-120": "/catalog/kresty-listvennitsa/kdl-120.jpg",
+            "КДЯ-04": "/catalog/kresty-yasen/kdy-04.jpg",
+            "КДД-180Г": "/catalog/kresty-dub/kdd-180g.jpg",
+            "КДЯ-10": "/catalog/kresty-yasen/kdy-10.jpg",
+        }
+        for sku, image in expected.items():
+            product = Product.objects.get(sku=sku)
+            self.assertEqual(product.image, image)
+            self.assertFalse(product.is_hidden)
+            self.assertEqual(product.section.name, "Кресты на могилу")
 
 
 class IPhoneCabinetTests(SimpleTestCase):
