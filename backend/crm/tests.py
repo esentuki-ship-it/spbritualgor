@@ -2146,8 +2146,6 @@ class RoleAccessTests(APITestCase):
                 "Дубовые кресты",
                 "Мусульманские столбики",
                 "Бюджетные кресты",
-                "Кресты из лиственницы",
-                "Кресты из ясеня",
             },
         )
         self.assertEqual(Product.objects.get(sku="КМ-010").group.name, "Металлические кресты")
@@ -3680,6 +3678,7 @@ class RoleAccessTests(APITestCase):
             self.assertEqual(product.image, image)
             self.assertFalse(product.is_hidden)
             self.assertEqual(product.section.name, "Кресты на могилу")
+            self.assertEqual(product.group.name, "Дубовые кресты")
 
 
 class IPhoneCabinetTests(SimpleTestCase):
