@@ -1993,7 +1993,7 @@ class RoleAccessTests(APITestCase):
         full_wreaths = next(row for row in full.data["results"] if row["name"] == "Венки ритуальные")
         self.assertEqual(
             [row["name"] for row in full_wreaths["groups"]],
-            ["Элитные венки", "Венки Стандарт", "V-класс", "Авторские венки", "Венки Эконом", "Венки Заказ", "Букеты"],
+            ["Элитные венки", "Венки Стандарт", "Венки Виктория", "Авторские венки", "Венки Эконом", "Венки Заказ", "Букеты"],
         )
         full_live_flowers = next(row for row in full.data["results"] if row["name"] == "Венки из живых цветов")
         self.assertEqual(
@@ -2028,7 +2028,7 @@ class RoleAccessTests(APITestCase):
         wreaths = next(row for row in sections.data["results"] if row["name"] == "Венки ритуальные")
         self.assertEqual(
             [row["name"] for row in wreaths["groups"]],
-            ["Элитные венки", "Венки Стандарт", "V-класс", "Авторские венки", "Венки Эконом", "Венки Заказ", "Букеты"],
+            ["Элитные венки", "Венки Стандарт", "Венки Виктория", "Авторские венки", "Венки Эконом", "Венки Заказ", "Букеты"],
         )
         coffins = next(row for row in sections.data["results"] if row["name"] == "Гробы")
         self.assertEqual(
@@ -2237,7 +2237,7 @@ class RoleAccessTests(APITestCase):
         self.assertIn("90", short_label)
         v_class = Product.objects.get(name='Венок «Скоба Ель» 90 × 130 см')
         self.assertEqual(v_class.section.name, "Венки ритуальные")
-        self.assertEqual(v_class.group.name, "V-класс")
+        self.assertEqual(v_class.group.name, "Венки Виктория")
         self.assertEqual(v_class.sku, "")
         self.assertEqual(v_class.image, "/catalog/venki/v-class-skoba-el-90x130.jpg")
         self.assertEqual(str(v_class.default_price), "13000.00")
@@ -2245,11 +2245,11 @@ class RoleAccessTests(APITestCase):
         director_catalog = self.as_user(self.director).get("/api/catalog/products/", {"q": "Скоба Ель"})
         self.assertEqual(director_catalog.status_code, 200, director_catalog.data)
         self.assertEqual(director_catalog.data["count"], 1)
-        self.assertEqual(director_catalog.data["results"][0]["group_name"], "V-класс")
+        self.assertEqual(director_catalog.data["results"][0]["group_name"], "Венки Виктория")
         self.assertEqual(director_catalog.data["results"][0]["image"], v_class.image)
         self.assertEqual(director_catalog.data["results"][0]["default_price"], "13000.00")
         president = Product.objects.get(name="Венок «Президентский Ель»")
-        self.assertEqual(president.group.name, "V-класс")
+        self.assertEqual(president.group.name, "Венки Виктория")
         self.assertEqual(president.image, "/catalog/venki/v-class-prezidentskiy-el.jpg")
         self.assertEqual(
             president.options["heights"],
@@ -2270,7 +2270,7 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(str(Product.objects.get(name="Флоретка «София» 75 см").default_price), "5500.00")
         self.assertEqual(str(Product.objects.get(name="Венок «Евро Ель мини» 50 см").default_price), "3500.00")
         self.assertEqual(str(Product.objects.get(name="Корзина «София» большая").default_price), "9000.00")
-        self.assertEqual(Product.objects.filter(group__name="V-класс", is_hidden=False).count(), 9)
+        self.assertEqual(Product.objects.filter(group__name="Венки Виктория", is_hidden=False).count(), 9)
         author_wreaths = Product.objects.filter(group__name="Авторские венки", is_hidden=False)
         self.assertEqual(author_wreaths.count(), 15)
         self.assertEqual(
