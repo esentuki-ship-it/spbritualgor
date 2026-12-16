@@ -216,9 +216,23 @@ export function CatalogDescription({ text, compact = false }: { text?: string | 
   )
 }
 
-export function RecordLink({ to, title, meta, text, prominent }: { to: string; title: string; meta?: ReactNode; text?: string; prominent?: boolean }) {
+export function RecordLink({
+  to,
+  title,
+  meta,
+  text,
+  prominent,
+  className,
+}: {
+  to: string
+  title: string
+  meta?: ReactNode
+  text?: string
+  prominent?: boolean
+  className?: string
+}) {
   return (
-    <Link to={to} className="block rounded-xl border border-line bg-card px-4 py-3 hover:border-pine/40">
+    <Link to={to} className={cn("block rounded-xl border border-line bg-card px-4 py-3 hover:border-pine/40", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className={prominent ? "text-lg font-medium" : "font-medium"}>{title}</p>
         {meta}

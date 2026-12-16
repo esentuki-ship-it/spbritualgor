@@ -46,6 +46,13 @@ export function OrdersPage() {
   return <StaffOrdersPage />
 }
 
+function directorOrderTint(order: OrderListItem) {
+  if (order.settlement_status === "open") return "bg-[#f6e4e1]"
+  if (order.stage === "completed") return "bg-[#f6eadc]"
+  if (order.settlement_status === "settled") return "bg-[#e3f0e4]"
+  return ""
+}
+
 function StaffOrdersPage() {
   const [params, setParams] = useSearchParams()
   const [draft, setDraft] = useState(params.get("q") ?? "")
@@ -108,6 +115,7 @@ function StaffOrdersPage() {
             key={order.id}
             to={`/orders/${order.id}`}
             prominent
+            className={hasDirectorAccess(me) ? directorOrderTint(order) : ""}
             title={order.deceased_name || "Усопший не указан"}
             meta={
               <span className="flex items-center gap-2">
