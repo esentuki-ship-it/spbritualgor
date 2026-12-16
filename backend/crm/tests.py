@@ -1993,7 +1993,7 @@ class RoleAccessTests(APITestCase):
         full_wreaths = next(row for row in full.data["results"] if row["name"] == "Венки ритуальные")
         self.assertEqual(
             [row["name"] for row in full_wreaths["groups"]],
-            ["Элитные венки", "Венки Стандарт", "Венки Виктория", "Авторские венки", "Венки Эконом", "Венки Заказ", "Букеты"],
+            ["Венки Элит", "Венки Стандарт", "Венки Виктория", "Венки Авторские", "Венки Эконом", "Венки Заказ", "Букеты"],
         )
         full_live_flowers = next(row for row in full.data["results"] if row["name"] == "Венки из живых цветов")
         self.assertEqual(
@@ -2028,7 +2028,7 @@ class RoleAccessTests(APITestCase):
         wreaths = next(row for row in sections.data["results"] if row["name"] == "Венки ритуальные")
         self.assertEqual(
             [row["name"] for row in wreaths["groups"]],
-            ["Элитные венки", "Венки Стандарт", "Венки Виктория", "Авторские венки", "Венки Эконом", "Венки Заказ", "Букеты"],
+            ["Венки Элит", "Венки Стандарт", "Венки Виктория", "Венки Авторские", "Венки Эконом", "Венки Заказ", "Букеты"],
         )
         coffins = next(row for row in sections.data["results"] if row["name"] == "Гробы")
         self.assertEqual(
@@ -2205,9 +2205,9 @@ class RoleAccessTests(APITestCase):
 
         from .services import catalog_line_price
 
-        wreaths = Product.objects.filter(group__name="Элитные венки", is_hidden=False)
+        wreaths = Product.objects.filter(group__name="Венки Элит", is_hidden=False)
         self.assertEqual(wreaths.count(), 23)
-        self.assertEqual(set(wreaths.values_list("group__name", flat=True)), {"Элитные венки"})
+        self.assertEqual(set(wreaths.values_list("group__name", flat=True)), {"Венки Элит"})
         plain = Product.objects.get(sku="Виэ-01")
         self.assertEqual(plain.name, 'Венок "Элит" № 1')
         self.assertEqual(str(plain.default_price), "8500.00")
@@ -2277,7 +2277,7 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(str(Product.objects.get(name="Венок «Евро Ель мини» 50 см").default_price), "3500.00")
         self.assertEqual(str(Product.objects.get(name="Корзина «София» большая").default_price), "9000.00")
         self.assertEqual(Product.objects.filter(group__name="Венки Виктория", is_hidden=False).count(), 9)
-        author_wreaths = Product.objects.filter(group__name="Авторские венки", is_hidden=False)
+        author_wreaths = Product.objects.filter(group__name="Венки Авторские", is_hidden=False)
         self.assertEqual(author_wreaths.count(), 15)
         self.assertEqual(
             set(author_wreaths.values_list("sku", flat=True)),
