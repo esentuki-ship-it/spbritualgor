@@ -133,7 +133,12 @@ from .services import (
     handoff_assignment,
     new_logistics_orders,
     note_contractor_progress,
+    handed_to_contractor_orders,
+    order_stage_board,
     order_stage_label,
+    transport_assigned_orders,
+    unfinished_orders,
+    unpaid_orders,
     record_contractor_decision,
     remind_unconfirmed_contractors,
     mark_order_paid,
@@ -465,12 +470,7 @@ class DashboardView(APIView):
             }
             if show_appeals
             else None,
-            "orders_by_stage": [
-                {"value": value, "label": label, "count": orders.filter(stage=value).count()}
-                for value, label in Order.Stage.choices
-            ]
-            if show_orders
-            else [],
+            "orders_by_stage": order_stage_board(user, orders) if show_orders else [],
             "tasks_open": tasks.count(),
             "tasks_overdue": tasks.filter(due_at__lt=now).count(),
             "sources": [
@@ -1022,6 +1022,14 @@ class OrderViewSet(IdempotentCreateMixin, viewsets.ModelViewSet):
         stage = self.request.query_params.get("stage", "").strip()
         if stage:
             queryset = queryset.filter(stage=stage)
+        if self.request.query_params.get("open") == "1":
+            queryset = unfinished_orders(queryset)
+        if self.request.query_params.get("unpaid") == "1":
+            queryset = unpaid_orders(queryset)
+        if self.request.query_params.get("handed") == "1":
+            queryset = handed_to_contractor_orders(queryset)
+        if self.request.query_params.get("transport") == "1":
+            queryset = transport_assigned_orders(queryset)
         appeal = self.request.query_params.get("appeal", "").strip()
         if appeal:
             queryset = queryset.filter(appeal_id=appeal)
@@ -2561,8 +2569,9 @@ class OrderPaidView(APIView):
 
 class NotificationListView(APIView):
     def get(self, request):
-        rows = visible_notifications(request.user).select_related("order")[:40]
-        unread = visible_notifications(request.user).filter(read_at__isnull=True).count()
+        unread_rows = visible_notifications(request.user).filter(read_at__isnull=True)
+        rows = unread_rows.select_related("order")[:40]
+        unread = unread_rows.count()
         return Response(
             {
                 "unread": unread,
@@ -2581,7 +2590,17 @@ class NotificationListView(APIView):
         )
 
     def post(self, request):
-        visible_notifications(request.user).filter(read_at__isnull=True).update(read_at=timezone.now())
+        rows = visible_notifications(request.user).filter(read_at__isnull=True)
+        note_id = request.data.get("id")
+        if note_id not in (None, ""):
+            try:
+                note_id = int(note_id)
+            except (TypeError, ValueError):
+                return Response({"detail": "Укажите уведомление."}, status=400)
+            rows = rows.filter(pk=note_id)
+            if not rows.exists():
+                raise NotFound("Уведомление не найдено.")
+        rows.update(read_at=timezone.now())
         return Response({"ok": True})
 
 

@@ -123,24 +123,17 @@ function NoticeBell() {
     return () => window.removeEventListener("ritual-refresh", refresh)
   }, [box.reload])
   const items = box.data?.items ?? []
+  async function markRead(id: number) {
+    await api("/api/notifications/", { method: "POST", body: { id } })
+    await box.reload()
+  }
   return (
     <div className="border-b border-line bg-cream px-4 py-2 text-sm md:px-8">
-      <p>
-        Уведомления{box.data?.unread ? `: ${box.data.unread} новых` : ""}
-        {box.data?.unread ? (
-          <button
-            type="button"
-            className="ml-3 underline"
-            onClick={() => void api("/api/notifications/", { method: "POST", body: {} }).then(() => box.reload())}
-          >
-            Отметить прочитанными
-          </button>
-        ) : null}
-      </p>
+      <p>Уведомления{box.data?.unread ? `: ${box.data.unread} новых` : ""}</p>
       {items.length === 0 ? <p className="text-muted">Новых сообщений нет. Пуш и SMS не подключены.</p> : null}
       <div className="mt-1 space-y-1">
-        {items.slice(0, 3).map((item) => (
-          <p key={item.id}>
+        {items.map((item) => (
+          <p key={item.id} className="flex flex-wrap items-baseline gap-x-2">
             {item.order_id ? (
               <Link to={`/orders/${item.order_id}?tab=logistics`} className="underline">
                 {item.text}
@@ -148,7 +141,10 @@ function NoticeBell() {
             ) : (
               item.text
             )}
-            <span className="text-muted"> · {formatDateTime(item.created_at)}</span>
+            <span className="text-muted">· {formatDateTime(item.created_at)}</span>
+            <button type="button" className="min-h-9 px-2 underline" onClick={() => void markRead(item.id)}>
+              Прочитано
+            </button>
           </p>
         ))}
       </div>

@@ -449,7 +449,7 @@ export type OrderDetail = OrderListItem & {
 export type Dashboard = {
   permissions_enforced: boolean
   appeals: { new: number; unassigned: number; in_progress: number } | null
-  orders_by_stage: Array<Choice & { count: number }>
+  orders_by_stage: Array<Choice & { count: number; query?: string }>
   tasks_open: number
   tasks_overdue: number
   assignments_today: Assignment[]

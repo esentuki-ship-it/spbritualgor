@@ -1670,6 +1670,68 @@ def record_contractor_decision(order, kind, decision, actor):
     return assignment
 
 
+def unfinished_orders(queryset):
+    return queryset.exclude(stage__in=[Order.Stage.COMPLETED, Order.Stage.CANCELLED])
+
+
+def unpaid_orders(queryset):
+    return queryset.exclude(stage=Order.Stage.CANCELLED).exclude(settlement_status=Order.Settlement.SETTLED)
+
+
+def handed_to_contractor_orders(queryset):
+    goods = Assignment.objects.filter(order=OuterRef("pk"), kind=Assignment.Kind.GOODS).exclude(
+        status=Assignment.Status.CANCELLED
+    )
+    return unfinished_orders(queryset).annotate(has_goods=Exists(goods)).filter(has_goods=True)
+
+
+def transport_assigned_orders(queryset):
+    transport = Assignment.objects.filter(
+        order=OuterRef("pk"),
+        kind=Assignment.Kind.TRANSPORT,
+        status__in=[Assignment.Status.TRANSPORT_ASSIGNED, Assignment.Status.DONE],
+    )
+    return unfinished_orders(queryset).annotate(has_transport=Exists(transport)).filter(
+        Q(has_transport=True) | Q(transport_marked_at__isnull=False)
+    )
+
+
+def order_stage_board(user, orders):
+    from .access import Cap, has, has_director_access
+
+    unfinished = unfinished_orders(orders)
+    unpaid = unpaid_orders(orders)
+    logistician = has(user, Cap.LOGISTICS) and not has_director_access(user)
+    rows = []
+    for value, label in Order.Stage.choices:
+        if value == Order.Stage.IN_WORK:
+            rows.append({"value": "in_work", "label": "В работе", "count": unfinished.count(), "query": "open=1"})
+            continue
+        if value == Order.Stage.PAID:
+            rows.append({"value": "unpaid", "label": "Не оплачен", "count": unpaid.count(), "query": "unpaid=1"})
+            continue
+        if logistician and value == Order.Stage.HANDED_TO_CONTRACTORS:
+            rows.append(
+                {
+                    "value": "handed_goods",
+                    "label": "Передан подрядчику",
+                    "count": handed_to_contractor_orders(orders).count(),
+                    "query": "handed=1",
+                }
+            )
+            rows.append(
+                {
+                    "value": "transport_assigned",
+                    "label": "Назначен транспорт",
+                    "count": transport_assigned_orders(orders).count(),
+                    "query": "transport=1",
+                }
+            )
+            continue
+        rows.append({"value": value, "label": label, "count": orders.filter(stage=value).count(), "query": f"stage={value}"})
+    return rows
+
+
 def new_logistics_orders():
     goods = Assignment.objects.filter(order=OuterRef("pk"), kind=Assignment.Kind.GOODS).exclude(
         status=Assignment.Status.CANCELLED

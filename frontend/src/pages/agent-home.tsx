@@ -357,18 +357,20 @@ function AgentFrame({
       </header>
       {notices.data?.unread ? (
         <div className="bg-[#fff8e8] px-4 py-1.5 text-xs text-[#6d5b32]">
-          <p>
-            Уведомления: {notices.data.unread}
-            <button
-              type="button"
-              className="ml-3 underline"
-              onClick={() => void api("/api/notifications/", { method: "POST", body: {} }).then(() => notices.reload())}
-            >
-              Прочитать
-            </button>
-          </p>
-          {notices.data.items.slice(0, 3).map((item) => (
-            <p key={item.id} className="mt-1">{item.text}</p>
+          <p>Уведомления: {notices.data.unread}</p>
+          {notices.data.items.map((item) => (
+            <p key={item.id} className="mt-1 flex flex-wrap items-baseline gap-x-2">
+              <span>{item.text}</span>
+              <button
+                type="button"
+                className="min-h-9 px-2 underline"
+                onClick={() =>
+                  void api("/api/notifications/", { method: "POST", body: { id: item.id } }).then(() => notices.reload())
+                }
+              >
+                Прочитано
+              </button>
+            </p>
           ))}
         </div>
       ) : null}

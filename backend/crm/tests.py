@@ -511,6 +511,90 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(agent_row["customer_phone"], "")
         self.assertTrue(agent_row["phone_hidden"])
 
+    def test_logistician_board_splits_contractor_tasks_and_open_counts(self):
+        from .models import Assignment, Contractor, Notification
+
+        favorit = Contractor.objects.get(code="favorit")
+        transport = Contractor.objects.get(code="transport_1")
+        self.own.stage = Order.Stage.PAID
+        self.own.settlement_status = Order.Settlement.SETTLED
+        self.own.save(update_fields=["stage", "settlement_status"])
+        Assignment.objects.create(
+            order=self.own,
+            kind=Assignment.Kind.GOODS,
+            contractor=favorit,
+            work_type="ТЕСТ Товары",
+            status=Assignment.Status.PLANNED,
+        )
+        self.foreign.stage = Order.Stage.HANDED_TO_CONTRACTORS
+        self.foreign.settlement_status = Order.Settlement.OPEN
+        self.foreign.transport_marked_at = timezone.now()
+        self.foreign.save(update_fields=["stage", "settlement_status", "transport_marked_at"])
+        Assignment.objects.create(
+            order=self.foreign,
+            kind=Assignment.Kind.TRANSPORT,
+            contractor=transport,
+            work_type="ТЕСТ Транспорт",
+            status=Assignment.Status.TRANSPORT_ASSIGNED,
+        )
+        Order.objects.create(
+            number="ЗАК-РОЛЬ-ГОТОВ",
+            stage=Order.Stage.COMPLETED,
+            settlement_status=Order.Settlement.SETTLED,
+            is_test=True,
+        )
+        Order.objects.create(
+            number="ЗАК-РОЛЬ-ОТМЕНА",
+            stage=Order.Stage.CANCELLED,
+            settlement_status=Order.Settlement.OPEN,
+            is_test=True,
+        )
+        board = self.as_user(self.admin).get("/api/dashboard/")
+        self.assertEqual(board.status_code, 200, board.data)
+        plaques = {row["value"]: row for row in board.data["orders_by_stage"]}
+        self.assertEqual(plaques["in_work"]["label"], "В работе")
+        self.assertEqual(plaques["in_work"]["count"], 2)
+        self.assertEqual(plaques["unpaid"]["label"], "Не оплачен")
+        self.assertEqual(plaques["unpaid"]["count"], 1)
+        self.assertNotIn("paid", plaques)
+        self.assertNotIn("handed_to_contractors", plaques)
+        self.assertEqual(plaques["handed_goods"]["label"], "Передан подрядчику")
+        self.assertEqual(plaques["handed_goods"]["count"], 1)
+        self.assertEqual(plaques["transport_assigned"]["label"], "Назначен транспорт")
+        self.assertEqual(plaques["transport_assigned"]["count"], 1)
+        opened = self.as_user(self.admin).get("/api/orders/?open=1")
+        self.assertEqual({row["id"] for row in opened.data["results"]}, {self.own.id, self.foreign.id})
+        unpaid = self.as_user(self.admin).get("/api/orders/?unpaid=1")
+        self.assertEqual({row["id"] for row in unpaid.data["results"]}, {self.foreign.id})
+        handed = self.as_user(self.admin).get("/api/orders/?handed=1")
+        self.assertEqual({row["id"] for row in handed.data["results"]}, {self.own.id})
+        assigned = self.as_user(self.admin).get("/api/orders/?transport=1")
+        self.assertEqual({row["id"] for row in assigned.data["results"]}, {self.foreign.id})
+        director_board = self.as_user(self.director).get("/api/dashboard/")
+        director_plaques = {row["value"]: row for row in director_board.data["orders_by_stage"]}
+        self.assertIn("handed_to_contractors", director_plaques)
+        self.assertNotIn("handed_goods", director_plaques)
+
+        first = Notification.objects.create(user=self.admin, order=self.own, text="ТЕСТ. Первое уведомление")
+        second = Notification.objects.create(user=self.admin, order=self.foreign, text="ТЕСТ. Второе уведомление")
+        foreign_note = Notification.objects.create(user=self.agent, order=self.own, text="ТЕСТ. Чужое уведомление")
+        listed = self.as_user(self.admin).get("/api/notifications/")
+        self.assertEqual(listed.status_code, 200, listed.data)
+        self.assertEqual(listed.data["unread"], 2)
+        self.assertEqual({item["id"] for item in listed.data["items"]}, {first.id, second.id})
+        denied = self.as_user(self.admin).post("/api/notifications/", {"id": foreign_note.id}, format="json")
+        self.assertEqual(denied.status_code, 404)
+        foreign_note.refresh_from_db()
+        self.assertIsNone(foreign_note.read_at)
+        marked = self.as_user(self.admin).post("/api/notifications/", {"id": first.id}, format="json")
+        self.assertEqual(marked.status_code, 200, marked.data)
+        first.refresh_from_db()
+        self.assertIsNotNone(first.read_at)
+        again = self.as_user(self.admin).get("/api/notifications/")
+        self.assertEqual(again.data["unread"], 1)
+        self.assertEqual([item["id"] for item in again.data["items"]], [second.id])
+        self.assertEqual(Notification.objects.filter(pk=first.id).count(), 1)
+
     def person(self, username, role):
         user = User.objects.create(username=username, last_name="ТЕСТ", first_name=username)
         user.set_unusable_password()

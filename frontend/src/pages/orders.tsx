@@ -60,8 +60,25 @@ function StaffOrdersPage() {
   const meta = useMeta()
   const me = useMe()
   const query = useQuery<Page<OrderListItem>>(
-    withQuery("/api/orders/", { q: params.get("q") ?? "", stage: params.get("stage") ?? "" }),
+    withQuery("/api/orders/", {
+      q: params.get("q") ?? "",
+      stage: params.get("stage") ?? "",
+      open: params.get("open") ?? "",
+      unpaid: params.get("unpaid") ?? "",
+      handed: params.get("handed") ?? "",
+      transport: params.get("transport") ?? "",
+    }),
   )
+  const listNote =
+    params.get("open") === "1"
+      ? "В работе: заказы, которые ещё не выполнены и не отменены."
+      : params.get("unpaid") === "1"
+        ? "Не оплачен: заказы без полной оплаты."
+        : params.get("handed") === "1"
+          ? "Передан подрядчику: заказы, переданные на товары."
+          : params.get("transport") === "1"
+            ? "Назначен транспорт: заказы с назначенным транспортом."
+            : ""
   const rows = query.data ? unwrap(query.data) : []
   const logisticianDesk = Boolean(me?.roles.includes("admin_logistician")) && !hasDirectorAccess(me)
   const tintOrders = hasDirectorAccess(me) || logisticianDesk
@@ -100,6 +117,10 @@ function StaffOrdersPage() {
           emptyLabel="Все этапы"
           onChange={(stage) => {
             const next = new URLSearchParams(params)
+            next.delete("open")
+            next.delete("unpaid")
+            next.delete("handed")
+            next.delete("transport")
             if (stage) next.set("stage", stage)
             else next.delete("stage")
             setParams(next)
@@ -109,6 +130,7 @@ function StaffOrdersPage() {
           Найти
         </Button>
       </form>
+      {listNote ? <p className="mb-3 text-sm text-muted">{listNote}</p> : null}
       {query.loading ? <Loading /> : null}
       {query.error ? <LoadError message={query.error} onRetry={() => void query.reload()} /> : null}
       {!query.loading && rows.length === 0 ? <Empty title="Заказов нет" text="Заказ можно создать отсюда или из обращения." /> : null}

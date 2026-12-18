@@ -78,7 +78,11 @@ export function DashboardPage() {
             </CardHeader>
             <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {data.orders_by_stage.map((item) => (
-                <Link key={item.value} to={`/orders?stage=${item.value}`} className="rounded-lg bg-paper px-3 py-2">
+                <Link
+                  key={item.value}
+                  to={`/orders?${item.query || `stage=${item.value}`}`}
+                  className="rounded-lg bg-paper px-3 py-2"
+                >
                   <p className="text-2xl">{item.count}</p>
                   <p className="text-sm text-muted">{item.label}</p>
                 </Link>
