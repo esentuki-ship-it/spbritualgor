@@ -261,8 +261,28 @@ class MeView(APIView):
         return Response(me_payload(request.user))
 
 
-def staff_row(user):
+def open_order_counts(user_ids):
+    from .models import Order
+
+    closed = [Order.Stage.COMPLETED, Order.Stage.CANCELLED]
+    counts = {user_id: 0 for user_id in user_ids}
+    rows = Order.objects.filter(deleted_at__isnull=True).exclude(stage__in=closed).filter(
+        Q(agent_id__in=user_ids) | Q(logistician_id__in=user_ids)
+    ).values_list("id", "agent_id", "logistician_id")
+    seen = {user_id: set() for user_id in user_ids}
+    for order_id, agent_id, logistician_id in rows:
+        for person_id in {agent_id, logistician_id}:
+            if person_id not in seen or order_id in seen[person_id]:
+                continue
+            seen[person_id].add(order_id)
+            counts[person_id] += 1
+    return counts
+
+
+def staff_row(user, orders_in_progress=None):
     profile = getattr(user, "staff_profile", None)
+    if orders_in_progress is None:
+        orders_in_progress = open_order_counts([user.id]).get(user.id, 0)
     return {
         "id": user.id,
         "username": user.get_username(),
@@ -275,6 +295,8 @@ def staff_row(user):
         "region": profile.region if profile else "",
         "specialization": profile.specialization if profile else "",
         "phone": profile.phone if profile else "",
+        "personnel_number": profile.personnel_number if profile else "",
+        "orders_in_progress": orders_in_progress,
     }
 
 
@@ -302,8 +324,11 @@ class StaffListView(APIView):
             Cap.ORDERS_ALL,
             Cap.APPEALS_WRITE,
         )
-        users = User.objects.filter(is_active=True).select_related("staff_profile").prefetch_related("staff_roles").order_by(
-            "last_name", "first_name", "username"
+        users = list(
+            User.objects.filter(is_active=True)
+            .select_related("staff_profile")
+            .prefetch_related("staff_roles")
+            .order_by("last_name", "first_name", "username")
         )
         if not (
             has(request.user, Cap.SETTINGS)
@@ -311,8 +336,9 @@ class StaffListView(APIView):
             or has(request.user, Cap.LOGISTICS)
             or has(request.user, Cap.ORDERS_ALL)
         ):
-            users = users.filter(pk=request.user.pk)
-        return Response([staff_row(user) for user in users])
+            users = [user for user in users if user.pk == request.user.pk]
+        counts = open_order_counts([user.id for user in users])
+        return Response([staff_row(user, counts.get(user.id, 0)) for user in users])
 
     @transaction.atomic
     def post(self, request):
@@ -361,7 +387,8 @@ class StaffDetailView(APIView):
         user.save()
         if "roles" in request.data:
             apply_roles(request.user, user, request.data.get("roles"))
-        if "region" in request.data or "specialization" in request.data or "phone" in request.data:
+        profile_fields = ("region", "specialization", "phone", "personnel_number")
+        if any(field in request.data for field in profile_fields):
             from .models import StaffProfile
 
             profile, _created = StaffProfile.objects.get_or_create(user=user)
@@ -371,6 +398,8 @@ class StaffDetailView(APIView):
                 profile.specialization = str(request.data.get("specialization") or "").strip()[:200]
             if "phone" in request.data:
                 profile.phone = str(request.data.get("phone") or "").strip()[:64]
+            if "personnel_number" in request.data:
+                profile.personnel_number = str(request.data.get("personnel_number") or "").strip()[:32]
             profile.save()
         user = User.objects.select_related("staff_profile").prefetch_related("staff_roles").get(pk=user.pk)
         return Response(staff_row(user))

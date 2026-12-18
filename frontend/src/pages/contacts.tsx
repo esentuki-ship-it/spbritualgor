@@ -6,6 +6,7 @@ import {
   ChoiceSelect,
   Empty,
   Field,
+  OrderFactLines,
   FormError,
   LoadError,
   Loading,
@@ -21,17 +22,21 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card.
 import { Input } from "../components/ui/input.tsx"
 import { Textarea } from "../components/ui/textarea.tsx"
 import { formatDateTime } from "../format.ts"
-import { useMeta } from "../shell.tsx"
+import { menuFor, useMe, useMeta } from "../shell.tsx"
 import type { CatalogItem, Company, Contact, Page } from "../types.ts"
 
 export function ContactsPage() {
   const navigate = useNavigate()
+  const me = useMe()
   const meta = useMeta()
   const [q, setQ] = useState("")
   const [applied, setApplied] = useState("")
   const query = useQuery<Page<Contact>>(withQuery("/api/contacts/", { q: applied }))
   const rows = query.data ? unwrap(query.data) : []
   const [open, setOpen] = useState(false)
+  if (!menuFor(me).some((item) => item.id === "contacts")) {
+    return <Empty title="Раздел закрыт" text="В этом кабинете нет вкладки «Контакты»." />
+  }
 
   return (
     <div>
@@ -291,11 +296,23 @@ function ContactEditor({
           <CardContent className="space-y-2 text-sm">
             {contact.linked_orders.length === 0 ? <p className="text-muted">В заказах пока не указан.</p> : null}
             {contact.linked_orders.map((order) => (
-              <Link key={order.id} to={`/orders/${order.id}`} className="flex items-center justify-between gap-2">
-                <span>
-                  {order.number} · {order.role_label}
+              <Link key={order.id} to={`/orders/${order.id}`} className="block rounded-lg border border-line px-3 py-2">
+                <span className="flex items-center justify-between gap-2">
+                  <span>
+                    {order.number} · {order.role_label}
+                  </span>
+                  <StatusText label={order.stage_label} tone={toneFor(order.stage)} />
                 </span>
-                <StatusText label={order.stage_label} tone={toneFor(order.stage)} />
+                <OrderFactLines
+                  fio={order.deceased_name || order.customer_name || ""}
+                  phone={order.customer_phone}
+                  phoneHidden={order.phone_hidden}
+                  address={order.client_address}
+                  morgue={order.morgue_name}
+                  deliveryAt={order.delivery_at}
+                  burialPlace={order.burial_place_name}
+                  burialAt={order.burial_at}
+                />
               </Link>
             ))}
           </CardContent>

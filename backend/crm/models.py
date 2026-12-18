@@ -39,6 +39,7 @@ class StaffProfile(models.Model):
     region = models.CharField("регион", max_length=200, blank=True)
     specialization = models.CharField("специализация", max_length=200, blank=True)
     phone = models.CharField("телефон", max_length=64, blank=True)
+    personnel_number = models.CharField("табельный номер", max_length=32, blank=True)
 
     class Meta:
         verbose_name = "карточка сотрудника"

@@ -188,15 +188,41 @@ function StaffPanel() {
         {(staff.data ?? []).map((person) => (
           <fieldset
             key={person.id}
-            className="text-sm"
+            className="rounded-xl border border-line px-3 py-3 text-sm"
             disabled={!managesSuperadmins && person.roles.includes("superadmin")}
           >
-            <legend>{person.name}</legend>
+            <legend className="px-1 font-medium">{person.name}</legend>
+            <p className="text-muted">{person.role_labels.join(", ") || "Роль не указана"}</p>
             {!managesSuperadmins && person.roles.includes("superadmin") ? (
               <p className="text-muted">Суперадминистратор</p>
             ) : null}
+            <div className="mt-2 grid gap-2 md:grid-cols-2">
+              <label className="block space-y-1 text-xs text-muted">
+                Табельный номер
+                <Input
+                  defaultValue={person.personnel_number ?? ""}
+                  aria-label={`Табельный номер ${person.name}`}
+                  onBlur={(event) =>
+                    void api(`/api/staff/${person.id}/`, { method: "PATCH", body: { personnel_number: event.target.value } }).then(() =>
+                      staff.reload(),
+                    )
+                  }
+                />
+              </label>
+              <label className="block space-y-1 text-xs text-muted">
+                Телефон
+                <Input
+                  defaultValue={person.phone ?? ""}
+                  aria-label={`Телефон ${person.name}`}
+                  onBlur={(event) =>
+                    void api(`/api/staff/${person.id}/`, { method: "PATCH", body: { phone: event.target.value } }).then(() => staff.reload())
+                  }
+                />
+              </label>
+            </div>
+            <p className="mt-2">Заказов в работе: {person.orders_in_progress ?? 0}</p>
             {person.roles.includes("agent") ? (
-              <div className="mt-1 grid gap-2 md:grid-cols-3">
+              <div className="mt-2 grid gap-2 md:grid-cols-2">
                 <Input
                   defaultValue={person.region ?? ""}
                   placeholder="Регион"
@@ -213,16 +239,9 @@ function StaffPanel() {
                     )
                   }
                 />
-                <Input
-                  defaultValue={person.phone ?? ""}
-                  placeholder="Телефон агента"
-                  onBlur={(event) =>
-                    void api(`/api/staff/${person.id}/`, { method: "PATCH", body: { phone: event.target.value } }).then(() => staff.reload())
-                  }
-                />
               </div>
             ) : null}
-            <div className="mt-1 flex flex-wrap gap-3">
+            <div className="mt-2 flex flex-wrap gap-3">
               {availableRoles.map(([code, label]) => (
                 <label key={code} className="flex items-center gap-1">
                   <input

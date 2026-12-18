@@ -42,6 +42,7 @@ export function DashboardPage() {
           ) : null
         }
       />
+      {!hasDirectorAccess(me) ? <SplitQueue items={data.split_queue} /> : null}
       {hasDirectorAccess(me) ? <DirectorBoard data={data} /> : null}
       {hasDirectorAccess(me) ? null : (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -132,22 +133,7 @@ export function DashboardPage() {
           </CardContent>
         </Card>
       ) : null}
-      {data.split_queue.length ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Заказы без передачи подрядчику</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {data.split_queue.map((item) => (
-              <Link key={item.id} to={`/logistics?order=${item.id}`} className="block rounded-lg border border-line px-3 py-2 text-sm">
-                {item.number}
-                {item.needs_goods ? " · нет товаров Фавориту" : ""}
-                {item.needs_transport ? " · нет транспорта" : ""}
-              </Link>
-            ))}
-          </CardContent>
-        </Card>
-      ) : null}
+      {hasDirectorAccess(me) ? <SplitQueue items={data.split_queue} /> : null}
       <Card>
         <CardHeader>
           <CardTitle>Задания на сегодня</CardTitle>
@@ -333,6 +319,26 @@ function OrderLine({ order }: { order: DeskOrder }) {
         {formatMoney(order.paid)}
       </td>
     </tr>
+  )
+}
+
+function SplitQueue({ items }: { items: Dashboard["split_queue"] }) {
+  if (!items.length) return null
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Заказы без передачи подрядчику</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        {items.map((item) => (
+          <Link key={item.id} to={`/logistics?order=${item.id}`} className="block rounded-lg border border-line px-3 py-2 text-sm">
+            {item.number}
+            {item.needs_goods ? " · нет товаров Фавориту" : ""}
+            {item.needs_transport ? " · нет транспорта" : ""}
+          </Link>
+        ))}
+      </CardContent>
+    </Card>
   )
 }
 

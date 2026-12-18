@@ -16,7 +16,7 @@ import {
 import { Button } from "../components/ui/button.tsx"
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card.tsx"
 import { Input } from "../components/ui/input.tsx"
-import { agentOnly, can, hasDirectorAccess, useMe, useMeta } from "../shell.tsx"
+import { agentOnly, can, menuFor, useMe, useMeta } from "../shell.tsx"
 import type { CatalogItem, Deal, Funnel, Page, StaffMember } from "../types.ts"
 
 export function DealsPage() {
@@ -33,11 +33,9 @@ export function DealsPage() {
   const deals = useQuery<Page<Deal>>(selected ? withQuery("/api/deals/", { funnel: selected }) : null)
   const dealRows = deals.data ? unwrap(deals.data) : []
   const stages = meta?.deal_stages ?? []
-  const dispatcherOnly = Boolean(
-    me?.roles.includes("dispatcher") && !hasDirectorAccess(me) && !me.roles.includes("admin_logistician"),
-  )
-  if (dispatcherOnly) {
-    return <Empty title="Раздел закрыт" text="У диспетчера нет вкладки «Сделки»." />
+  const dealsInMenu = menuFor(me).some((item) => item.id === "deals")
+  if (!dealsInMenu && !agentOnly(me)) {
+    return <Empty title="Раздел закрыт" text="В этом кабинете нет вкладки «Сделки»." />
   }
 
   return (

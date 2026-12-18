@@ -69,7 +69,7 @@ const ROLE_MENU: Record<string, MenuId[]> = {
     "contacts",
     "directories",
   ],
-  admin_logistician: ["summary", "orders", "deals", "contacts", "logistics", "directories"],
+  admin_logistician: ["summary", "orders", "logistics", "directories"],
   agent: ["orders"],
 }
 

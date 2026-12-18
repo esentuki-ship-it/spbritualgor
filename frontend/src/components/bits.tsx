@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react"
 import { Link } from "react-router-dom"
 
+import { formatDateTime } from "../format.ts"
 import { cn } from "../lib/utils.ts"
 import { Input } from "./ui/input.tsx"
 import { Label } from "./ui/label.tsx"
@@ -216,6 +217,46 @@ export function CatalogDescription({ text, compact = false }: { text?: string | 
   )
 }
 
+export function OrderFactLines({
+  fio,
+  phone,
+  phoneHidden,
+  address,
+  morgue,
+  deliveryAt,
+  burialPlace,
+  burialAt,
+}: {
+  fio: string
+  phone?: string
+  phoneHidden?: boolean
+  address?: string
+  morgue?: string
+  deliveryAt?: string | null
+  burialPlace?: string
+  burialAt?: string | null
+}) {
+  const rows = [
+    ["ФИО", fio || "не указано"],
+    ["Телефон", phoneHidden ? "номер скрыт" : phone || "не указан"],
+    ["Адрес заказчика", address || "не указан"],
+    ["Морг", morgue || "не выбран"],
+    ["Дата доставки", deliveryAt ? formatDateTime(deliveryAt) : "не указана"],
+    ["Место погребения", burialPlace || "не выбрано"],
+    ["Дата погребения", burialAt ? formatDateTime(burialAt) : "не указана"],
+  ]
+  return (
+    <div className="mt-2 space-y-0.5 text-sm">
+      {rows.map(([label, value]) => (
+        <p key={label}>
+          <span className="text-muted">{label}: </span>
+          {value}
+        </p>
+      ))}
+    </div>
+  )
+}
+
 export function RecordLink({
   to,
   title,
@@ -223,6 +264,7 @@ export function RecordLink({
   text,
   prominent,
   className,
+  children,
 }: {
   to: string
   title: string
@@ -230,6 +272,7 @@ export function RecordLink({
   text?: string
   prominent?: boolean
   className?: string
+  children?: ReactNode
 }) {
   return (
     <Link to={to} className={cn("block rounded-xl border border-line bg-card px-4 py-3 hover:border-pine/40", className)}>
@@ -238,6 +281,7 @@ export function RecordLink({
         {meta}
       </div>
       {text ? <p className={prominent ? "mt-1 line-clamp-2 text-xs text-muted" : "mt-1 line-clamp-2 text-sm text-muted"}>{text}</p> : null}
+      {children}
     </Link>
   )
 }

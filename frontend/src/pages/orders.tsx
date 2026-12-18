@@ -14,6 +14,7 @@ import {
   Loading,
   PageHeader,
   PersonSelect,
+  OrderFactLines,
   RecordLink,
   RefSelect,
   StatusText,
@@ -62,6 +63,8 @@ function StaffOrdersPage() {
     withQuery("/api/orders/", { q: params.get("q") ?? "", stage: params.get("stage") ?? "" }),
   )
   const rows = query.data ? unwrap(query.data) : []
+  const logisticianDesk = Boolean(me?.roles.includes("admin_logistician")) && !hasDirectorAccess(me)
+  const tintOrders = hasDirectorAccess(me) || logisticianDesk
   return (
     <div>
       <PageHeader
@@ -115,7 +118,7 @@ function StaffOrdersPage() {
             key={order.id}
             to={`/orders/${order.id}`}
             prominent
-            className={hasDirectorAccess(me) ? directorOrderTint(order) : ""}
+            className={tintOrders ? directorOrderTint(order) : ""}
             title={order.deceased_name || "Усопший не указан"}
             meta={
               <span className="flex items-center gap-2">
@@ -124,7 +127,20 @@ function StaffOrdersPage() {
               </span>
             }
             text={`${order.customer_name || "Заказчик не указан"} · ${order.number}${order.settlement_label ? ` · ${order.settlement_label}` : ""} · ${order.agent?.name || "агент не назначен"}`}
-          />
+          >
+            {logisticianDesk ? (
+              <OrderFactLines
+                fio={order.deceased_name || order.customer_name || ""}
+                phone={order.customer_phone}
+                phoneHidden={order.phone_hidden}
+                address={order.client_address}
+                morgue={order.morgue?.name}
+                deliveryAt={order.belongings_delivery_at}
+                burialPlace={order.burial_place?.name}
+                burialAt={order.farewell_departure_at}
+              />
+            ) : null}
+          </RecordLink>
         ))}
       </div>
     </div>

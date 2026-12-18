@@ -9,6 +9,8 @@ export type StaffMember = Person & {
   region?: string
   specialization?: string
   phone?: string
+  personnel_number?: string
+  orders_in_progress?: number
 }
 
 export type NameRef = { id: number; name: string; address?: string }
@@ -168,6 +170,15 @@ export type Contact = {
     role_label: string
     stage: string
     stage_label: string
+    deceased_name?: string
+    customer_name?: string
+    customer_phone?: string
+    phone_hidden?: boolean
+    client_address?: string
+    morgue_name?: string
+    delivery_at?: string | null
+    burial_place_name?: string
+    burial_at?: string | null
   }>
   appeals: AppealHistoryItem[]
 }
@@ -360,6 +371,11 @@ export type OrderListItem = {
   customer_phone?: string
   phone_withheld?: boolean
   phone_hidden?: boolean
+  client_address?: string
+  morgue?: NameRef | null
+  burial_place?: NameRef | null
+  belongings_delivery_at?: string | null
+  farewell_departure_at?: string | null
   will_call_at?: string | null
   agent: Person | null
   planned_start: string | null

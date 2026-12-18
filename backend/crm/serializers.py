@@ -326,18 +326,48 @@ class ContactSerializer(serializers.ModelSerializer):
     def get_linked_orders(self, obj):
         if not self.context.get("detail"):
             return []
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
         rows = []
-        for link in obj.order_links.select_related("order"):
-            if link.order.deleted_at is not None:
+        links = obj.order_links.select_related(
+            "order",
+            "order__deceased",
+            "order__morgue",
+            "order__burial_place",
+            "order__appeal",
+        ).prefetch_related("order__order_contacts__contact")
+        for link in links:
+            order = link.order
+            if order.deleted_at is not None:
                 continue
+            hidden = bool(
+                user and hides_customer_phone(user, order=order, appeal=order.appeal if order.appeal_id else None)
+            )
+            customer_name = ""
+            customer_phone = ""
+            for item in order.order_contacts.all():
+                if item.role != OrderContact.Role.CUSTOMER:
+                    continue
+                customer_name = item.contact.full_name
+                customer_phone = "" if hidden else item.contact.phone
+                break
             rows.append(
                 {
                     "id": link.order_id,
-                    "number": link.order.number,
+                    "number": order.number,
                     "role": link.role,
                     "role_label": link.get_role_display(),
-                    "stage": link.order.stage,
-                    "stage_label": order_stage_label(link.order),
+                    "stage": order.stage,
+                    "stage_label": order_stage_label(order),
+                    "deceased_name": order.deceased.full_name if order.deceased_id and order.deceased else "",
+                    "customer_name": customer_name,
+                    "customer_phone": customer_phone,
+                    "phone_hidden": hidden,
+                    "client_address": order.client_address,
+                    "morgue_name": order.morgue.name if order.morgue_id and order.morgue else "",
+                    "delivery_at": order.belongings_delivery_at,
+                    "burial_place_name": order.burial_place.name if order.burial_place_id and order.burial_place else "",
+                    "burial_at": order.farewell_departure_at,
                 }
             )
         return rows

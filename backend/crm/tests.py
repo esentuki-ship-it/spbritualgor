@@ -452,6 +452,65 @@ class RoleAccessTests(APITestCase):
         django_admin.refresh_from_db()
         self.assertTrue(django_admin.check_password("old-test-password"))
 
+    def test_staff_card_shows_number_phone_and_open_orders(self):
+        from .models import StaffProfile
+
+        StaffProfile.objects.create(user=self.agent, phone="+7 000 200-00-11", personnel_number="А-14")
+        self.own.logistician = self.admin
+        self.own.save(update_fields=["logistician"])
+        Order.objects.create(number="ЗАК-РОЛЬ-ГОТОВ", agent=self.agent, stage=Order.Stage.COMPLETED, is_test=True)
+        listed = self.as_user(self.admin).get("/api/staff/")
+        self.assertEqual(listed.status_code, 200, listed.data)
+        agent_row = next(item for item in listed.data if item["id"] == self.agent.id)
+        self.assertEqual(agent_row["personnel_number"], "А-14")
+        self.assertEqual(agent_row["phone"], "+7 000 200-00-11")
+        self.assertEqual(agent_row["orders_in_progress"], 1)
+        admin_row = next(item for item in listed.data if item["id"] == self.admin.id)
+        self.assertEqual(admin_row["orders_in_progress"], 1)
+        saved = self.as_user(self.admin).patch(
+            f"/api/staff/{self.agent.id}/",
+            {"personnel_number": "А-15", "phone": "+7 000 200-00-19"},
+            format="json",
+        )
+        self.assertEqual(saved.status_code, 200, saved.data)
+        self.assertEqual(saved.data["personnel_number"], "А-15")
+        self.assertEqual(saved.data["phone"], "+7 000 200-00-19")
+        self.assertEqual(saved.data["orders_in_progress"], 1)
+
+    def test_contact_order_card_shows_trip_facts(self):
+        from .models import Deceased, OrderContact, Place
+
+        morgue = Place.objects.create(name="ТЕСТ Морг карточки", is_morgue=True, is_test=True)
+        cemetery = Place.objects.create(name="ТЕСТ Кладбище карточки", is_cemetery=True, is_test=True)
+        deceased = Deceased.objects.create(full_name="ТЕСТ Усопший карточки", is_test=True)
+        contact = Contact.objects.create(full_name="ТЕСТ Заказчик карточки", phone="+7 000 640-00-77", is_test=True)
+        self.own.deceased = deceased
+        self.own.client_address = "ТЕСТ улица 7"
+        self.own.morgue = morgue
+        self.own.burial_place = cemetery
+        self.own.belongings_delivery_at = timezone.now()
+        self.own.farewell_departure_at = timezone.now() + timedelta(days=1)
+        self.own.phone_withheld = True
+        self.own.save()
+        OrderContact.objects.create(order=self.own, contact=contact, role=OrderContact.Role.CUSTOMER)
+        card = self.as_user(self.dispatcher).get(f"/api/contacts/{contact.id}/")
+        self.assertEqual(card.status_code, 200, card.data)
+        row = next(item for item in card.data["linked_orders"] if item["id"] == self.own.id)
+        self.assertEqual(row["deceased_name"], "ТЕСТ Усопший карточки")
+        self.assertEqual(row["customer_name"], "ТЕСТ Заказчик карточки")
+        self.assertIn("640-00-77", row["customer_phone"])
+        self.assertFalse(row["phone_hidden"])
+        self.assertEqual(row["client_address"], "ТЕСТ улица 7")
+        self.assertEqual(row["morgue_name"], "ТЕСТ Морг карточки")
+        self.assertEqual(row["burial_place_name"], "ТЕСТ Кладбище карточки")
+        self.assertTrue(row["delivery_at"])
+        self.assertTrue(row["burial_at"])
+        hidden = self.as_user(self.agent).get(f"/api/contacts/{contact.id}/")
+        self.assertEqual(hidden.status_code, 200, hidden.data)
+        agent_row = next(item for item in hidden.data["linked_orders"] if item["id"] == self.own.id)
+        self.assertEqual(agent_row["customer_phone"], "")
+        self.assertTrue(agent_row["phone_hidden"])
+
     def person(self, username, role):
         user = User.objects.create(username=username, last_name="ТЕСТ", first_name=username)
         user.set_unusable_password()
