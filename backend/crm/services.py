@@ -2185,6 +2185,14 @@ def agent_order_book(agent):
     return total, commission
 
 
+def surname_initials(full_name):
+    parts = [part for part in str(full_name or "").split() if part]
+    if not parts:
+        return ""
+    initials = " ".join(f"{part[0].upper()}." for part in parts[1:])
+    return f"{parts[0]} {initials}".strip()
+
+
 def director_desk():
     from django.contrib.auth import get_user_model
 
@@ -2202,7 +2210,7 @@ def director_desk():
     }
     orders = (
         Order.objects.filter(deleted_at__isnull=True)
-        .select_related("agent", "appeal__dispatcher", "planned_place", "accepted_by")
+        .select_related("agent", "appeal__dispatcher", "planned_place", "accepted_by", "deceased")
         .prefetch_related("lines", "payments")
         .order_by("-created_at")[:40]
     )
@@ -2224,6 +2232,7 @@ def director_desk():
                 "number": order.number,
                 "created_at": order.created_at,
                 "address": address,
+                "deceased_short": surname_initials(order.deceased.full_name) if order.deceased_id else "",
                 "stage": order.stage,
                 "stage_label": order_stage_label(order),
                 "tone": tones.get(order.stage, "yellow"),

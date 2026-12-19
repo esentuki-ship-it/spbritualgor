@@ -479,6 +479,7 @@ export type DeskOrder = {
   number: string
   created_at: string
   address: string
+  deceased_short: string
   stage: string
   stage_label: string
   tone: "red" | "yellow" | "green" | "dark" | "gray"

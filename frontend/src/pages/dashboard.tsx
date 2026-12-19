@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card.
 import { Input } from "../components/ui/input.tsx"
 import { formatDateTime, formatMoney } from "../format.ts"
 import { agentOnly, can, hasDirectorAccess, menuFor, useMe } from "../shell.tsx"
-import type { AutomationSetting, Dashboard, DeskOrder } from "../types.ts"
+import type { AgentRating, AutomationSetting, Dashboard, DeskOrder } from "../types.ts"
 
 export function DashboardPage() {
   const me = useMe()
@@ -209,24 +209,45 @@ function DirectorBoard({ data }: { data: Dashboard }) {
             Все заказы
           </Link>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] border-collapse text-sm">
-            <thead className="bg-[#f6f1e8] text-left text-xs uppercase tracking-wide text-muted">
+        <div className="space-y-2 p-3 md:hidden">
+          {orders.length === 0 ? <p className="text-sm text-muted">Заказов нет.</p> : null}
+          {orders.map((order) => (
+            <Link key={order.id} to={`/orders/${order.id}`} className="block rounded-lg border border-line px-3 py-2 text-sm">
+              <span className="flex items-start justify-between gap-2">
+                <span className="font-medium">{order.number}</span>
+                <span className={`rounded px-1.5 py-0.5 text-xs ${ROW_TONE[order.tone] ?? ROW_TONE.yellow}`}>{order.stage_label}</span>
+              </span>
+              <span className="mt-1 block">Покойный: {order.deceased_short || "не указан"}</span>
+              <span className="block text-muted">{formatDateTime(order.created_at)}</span>
+              <span className="block">{order.address}</span>
+              <span className="block text-muted">
+                {order.agent_name} · {order.dispatcher_name}
+              </span>
+              <span className="block">
+                Сумма {formatMoney(order.total)} · оплачено {formatMoney(order.paid)}
+              </span>
+            </Link>
+          ))}
+        </div>
+        <div className="hidden md:block">
+          <table className="w-full table-fixed border-collapse text-xs">
+            <thead className="bg-[#f6f1e8] text-left text-[11px] uppercase tracking-wide text-muted">
               <tr>
-                <th className="px-3 py-2 font-medium">Номер</th>
-                <th className="px-3 py-2 font-medium">Дата</th>
-                <th className="px-3 py-2 font-medium">Адрес</th>
-                <th className="px-3 py-2 font-medium">Статус</th>
-                <th className="px-3 py-2 font-medium">Агент</th>
-                <th className="px-3 py-2 font-medium">Диспетчер</th>
-                <th className="px-3 py-2 text-right font-medium">Сумма</th>
-                <th className="px-3 py-2 text-right font-medium">Оплачено</th>
+                <th className="w-[5.6rem] px-1.5 py-1.5 font-medium">Номер</th>
+                <th className="w-[6.4rem] px-1.5 py-1.5 font-medium">Дата</th>
+                <th className="w-[7.2rem] px-1.5 py-1.5 font-medium">Покойный</th>
+                <th className="px-1.5 py-1.5 font-medium">Адрес</th>
+                <th className="w-[7.6rem] px-1.5 py-1.5 font-medium">Статус</th>
+                <th className="w-[7.4rem] px-1.5 py-1.5 font-medium">Агент</th>
+                <th className="w-[7.2rem] px-1.5 py-1.5 font-medium">Диспетчер</th>
+                <th className="w-[5.4rem] px-1.5 py-1.5 text-right font-medium">Сумма</th>
+                <th className="w-[5.4rem] px-1.5 py-1.5 text-right font-medium">Оплачено</th>
               </tr>
             </thead>
             <tbody>
               {orders.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-3 py-6 text-muted">
+                  <td colSpan={9} className="px-1.5 py-4 text-muted">
                     Заказов нет.
                   </td>
                 </tr>
@@ -242,21 +263,33 @@ function DirectorBoard({ data }: { data: Dashboard }) {
         <div className="border-b border-line px-4 py-3">
           <h2 className="font-serif text-2xl">Рейтинг агентов</h2>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] border-collapse text-sm">
-            <thead className="bg-[#f6f1e8] text-left text-xs text-muted">
+        <div className="space-y-2 p-3 md:hidden">
+          {rating.length === 0 ? <p className="text-sm text-muted">Агентов нет.</p> : null}
+          {rating.map((agent, index) => (
+            <RatingCard key={agent.agent_id} agent={agent} index={index} />
+          ))}
+          {average ? (
+            <p className="text-sm">
+              Средние: выручка {formatMoney(average.revenue)}, чек {formatMoney(average.average)}, успешность{" "}
+              {average.rate === null ? "—" : `${average.rate}%`}
+            </p>
+          ) : null}
+        </div>
+        <div className="hidden md:block">
+          <table className="w-full table-fixed border-collapse text-xs">
+            <thead className="bg-[#f6f1e8] text-left text-[11px] text-muted">
               <tr>
-                <th className="px-2 py-2 font-medium">№</th>
-                <th className="px-2 py-2 font-medium">Имя</th>
-                <th className="px-2 py-2 font-medium">Стаж</th>
-                <th className="px-2 py-2 text-right font-medium">Выручка</th>
-                <th className="px-2 py-2 text-right font-medium">Средний чек</th>
-                <th className="px-2 py-2 text-right font-medium">Успешно</th>
-                <th className="px-2 py-2 text-right font-medium">До 10 000 ₽</th>
-                <th className="px-2 py-2 text-right font-medium">Неудачно</th>
-                <th className="px-2 py-2 text-right font-medium">Своих</th>
-                <th className="px-2 py-2 text-right font-medium">Всего</th>
-                <th className="px-2 py-2 text-right font-medium">Успешность</th>
+                <th className="w-8 px-1 py-1.5 font-medium">№</th>
+                <th className="px-1 py-1.5 font-medium">Имя</th>
+                <th className="w-[4.5rem] px-1 py-1.5 font-medium">Стаж</th>
+                <th className="px-1 py-1.5 text-right font-medium">Выручка</th>
+                <th className="px-1 py-1.5 text-right font-medium">Средний чек</th>
+                <th className="px-1 py-1.5 text-right font-medium">Успешно</th>
+                <th className="px-1 py-1.5 text-right font-medium">До 10 000 ₽</th>
+                <th className="px-1 py-1.5 text-right font-medium">Неудачно</th>
+                <th className="px-1 py-1.5 text-right font-medium">Своих</th>
+                <th className="px-1 py-1.5 text-right font-medium">Всего</th>
+                <th className="px-1 py-1.5 text-right font-medium">Успешность</th>
               </tr>
             </thead>
             <tbody>
@@ -269,32 +302,32 @@ function DirectorBoard({ data }: { data: Dashboard }) {
               ) : null}
               {rating.map((agent, index) => (
                 <tr key={agent.agent_id} className={ROW_TONE[agent.tone] ?? ROW_TONE.gray}>
-                  <td className="px-2 py-2">{index + 1}</td>
-                  <td className="px-2 py-2 font-medium">{agent.name}</td>
-                  <td className="px-2 py-2">{agent.tenure}</td>
-                  <td className="px-2 py-2 text-right">{formatMoney(agent.revenue)}</td>
-                  <td className="px-2 py-2 text-right">{formatMoney(agent.average)}</td>
-                  <td className="px-2 py-2 text-right">{agent.success}</td>
-                  <td className="px-2 py-2 text-right">{agent.small}</td>
-                  <td className="px-2 py-2 text-right">{agent.failed}</td>
-                  <td className="px-2 py-2 text-right">{agent.own}</td>
-                  <td className="px-2 py-2 text-right">{agent.total}</td>
-                  <td className="px-2 py-2 text-right">{agent.rate === null ? "—" : `${agent.rate}%`}</td>
+                  <td className="px-1 py-1">{index + 1}</td>
+                  <td className="px-1 py-1 font-medium break-words">{agent.name}</td>
+                  <td className="px-1 py-1">{agent.tenure}</td>
+                  <td className="px-1 py-1 text-right whitespace-nowrap">{formatMoney(agent.revenue)}</td>
+                  <td className="px-1 py-1 text-right whitespace-nowrap">{formatMoney(agent.average)}</td>
+                  <td className="px-1 py-1 text-right">{agent.success}</td>
+                  <td className="px-1 py-1 text-right">{agent.small}</td>
+                  <td className="px-1 py-1 text-right">{agent.failed}</td>
+                  <td className="px-1 py-1 text-right">{agent.own}</td>
+                  <td className="px-1 py-1 text-right">{agent.total}</td>
+                  <td className="px-1 py-1 text-right">{agent.rate === null ? "—" : `${agent.rate}%`}</td>
                 </tr>
               ))}
               {average ? (
                 <tr className="bg-white font-medium">
-                  <td className="px-2 py-2" colSpan={3}>
+                  <td className="px-1 py-1" colSpan={3}>
                     * Средние значения *
                   </td>
-                  <td className="px-2 py-2 text-right">{formatMoney(average.revenue)}</td>
-                  <td className="px-2 py-2 text-right">{formatMoney(average.average)}</td>
-                  <td className="px-2 py-2 text-right">{average.success}</td>
-                  <td className="px-2 py-2 text-right">{average.small}</td>
-                  <td className="px-2 py-2 text-right">{average.failed}</td>
-                  <td className="px-2 py-2 text-right">{average.own}</td>
-                  <td className="px-2 py-2 text-right">{average.total}</td>
-                  <td className="px-2 py-2 text-right">{average.rate === null ? "—" : `${average.rate}%`}</td>
+                  <td className="px-1 py-1 text-right whitespace-nowrap">{formatMoney(average.revenue)}</td>
+                  <td className="px-1 py-1 text-right whitespace-nowrap">{formatMoney(average.average)}</td>
+                  <td className="px-1 py-1 text-right">{average.success}</td>
+                  <td className="px-1 py-1 text-right">{average.small}</td>
+                  <td className="px-1 py-1 text-right">{average.failed}</td>
+                  <td className="px-1 py-1 text-right">{average.own}</td>
+                  <td className="px-1 py-1 text-right">{average.total}</td>
+                  <td className="px-1 py-1 text-right">{average.rate === null ? "—" : `${average.rate}%`}</td>
                 </tr>
               ) : null}
             </tbody>
@@ -305,21 +338,43 @@ function DirectorBoard({ data }: { data: Dashboard }) {
   )
 }
 
+function RatingCard({ agent, index }: { agent: AgentRating; index: number }) {
+  return (
+    <div className={`rounded-lg px-3 py-2 text-sm ${ROW_TONE[agent.tone] ?? ROW_TONE.gray}`}>
+      <p className="font-medium">
+        {index + 1}. {agent.name}
+      </p>
+      <p>
+        Стаж {agent.tenure} · выручка {formatMoney(agent.revenue)} · чек {formatMoney(agent.average)}
+      </p>
+      <p>
+        Успешно {agent.success} · до 10 000 ₽ {agent.small} · неудачно {agent.failed} · своих {agent.own} · всего {agent.total} ·{" "}
+        {agent.rate === null ? "—" : `${agent.rate}%`}
+      </p>
+    </div>
+  )
+}
+
 function OrderLine({ order }: { order: DeskOrder }) {
   return (
     <tr className="border-t border-line">
-      <td className="px-3 py-2">
+      <td className="px-1.5 py-1">
         <Link to={`/orders/${order.id}`} className="underline">
           {order.number}
         </Link>
       </td>
-      <td className="px-3 py-2 whitespace-nowrap">{formatDateTime(order.created_at)}</td>
-      <td className="px-3 py-2">{order.address}</td>
-      <td className={`px-3 py-2 font-medium ${ROW_TONE[order.tone] ?? ROW_TONE.yellow}`}>{order.stage_label}</td>
-      <td className="px-3 py-2">{order.agent_name}</td>
-      <td className="px-3 py-2">{order.dispatcher_name}</td>
-      <td className="px-3 py-2 text-right whitespace-nowrap">{formatMoney(order.total)}</td>
-      <td className={`px-3 py-2 text-right whitespace-nowrap ${Number(order.paid) > 0 ? "font-medium text-[#1f7a32]" : ""}`}>
+      <td className="px-1.5 py-1 whitespace-nowrap">{formatDateTime(order.created_at)}</td>
+      <td className="truncate px-1.5 py-1" title={order.deceased_short || "не указан"}>
+        {order.deceased_short || "не указан"}
+      </td>
+      <td className="truncate px-1.5 py-1" title={order.address}>
+        {order.address}
+      </td>
+      <td className={`px-1.5 py-1 font-medium ${ROW_TONE[order.tone] ?? ROW_TONE.yellow}`}>{order.stage_label}</td>
+      <td className="px-1.5 py-1 break-words">{order.agent_name}</td>
+      <td className="px-1.5 py-1 break-words">{order.dispatcher_name}</td>
+      <td className="px-1.5 py-1 text-right whitespace-nowrap">{formatMoney(order.total)}</td>
+      <td className={`px-1.5 py-1 text-right whitespace-nowrap ${Number(order.paid) > 0 ? "font-medium text-[#1f7a32]" : ""}`}>
         {formatMoney(order.paid)}
       </td>
     </tr>

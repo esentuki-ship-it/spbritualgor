@@ -1396,9 +1396,12 @@ class RoleAccessTests(APITestCase):
     def test_director_report_colors_orders_and_hides_them_from_other_roles(self):
         from django.utils import timezone
 
+        from .models import Deceased
+
         self.own.stage = Order.Stage.CANCELLED
         self.own.client_address = "ТЕСТ улица"
-        self.own.save(update_fields=["stage", "client_address"])
+        self.own.deceased = Deceased.objects.create(full_name="ТЕСТ Усопший Иван Иванович", is_test=True)
+        self.own.save(update_fields=["stage", "client_address", "deceased"])
         self.foreign.deleted_at = timezone.now()
         self.foreign.save(update_fields=["deleted_at"])
         director = self.as_user(self.director)
@@ -1409,6 +1412,7 @@ class RoleAccessTests(APITestCase):
         self.assertNotIn(self.foreign.id, orders)
         self.assertEqual(orders[self.own.id]["tone"], "red")
         self.assertEqual(orders[self.own.id]["address"], "ТЕСТ улица")
+        self.assertEqual(orders[self.own.id]["deceased_short"], "ТЕСТ У. И. И.")
         names = {row["agent_id"] for row in board.data["agent_rating"]}
         self.assertIn(self.agent.id, names)
         self.assertNotIn("desk_orders", self.as_user(self.agent).get("/api/dashboard/").data)
