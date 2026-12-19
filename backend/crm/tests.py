@@ -511,6 +511,39 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(agent_row["customer_phone"], "")
         self.assertTrue(agent_row["phone_hidden"])
 
+    def test_director_order_list_shows_trip_facts(self):
+        from .models import Deceased, OrderContact, Place
+
+        morgue = Place.objects.create(name="ТЕСТ Морг списка", is_morgue=True, is_test=True)
+        cemetery = Place.objects.create(name="ТЕСТ Кладбище списка", is_cemetery=True, is_test=True)
+        deceased = Deceased.objects.create(full_name="ТЕСТ Усопший списка", is_test=True)
+        contact = Contact.objects.create(full_name="ТЕСТ Заказчик списка", phone="+7 000 640-00-88", is_test=True)
+        self.own.deceased = deceased
+        self.own.client_address = "ТЕСТ улица списка"
+        self.own.morgue = morgue
+        self.own.burial_place = cemetery
+        self.own.belongings_delivery_at = timezone.now()
+        self.own.farewell_departure_at = timezone.now() + timedelta(days=1)
+        self.own.phone_withheld = True
+        self.own.save()
+        OrderContact.objects.create(order=self.own, contact=contact, role=OrderContact.Role.CUSTOMER)
+        listed = self.as_user(self.director).get("/api/orders/")
+        self.assertEqual(listed.status_code, 200, listed.data)
+        row = next(item for item in listed.data["results"] if item["id"] == self.own.id)
+        self.assertEqual(row["deceased_name"], "ТЕСТ Усопший списка")
+        self.assertIn("640-00-88", row["customer_phone"])
+        self.assertFalse(row["phone_hidden"])
+        self.assertEqual(row["client_address"], "ТЕСТ улица списка")
+        self.assertEqual(row["morgue"]["name"], "ТЕСТ Морг списка")
+        self.assertEqual(row["burial_place"]["name"], "ТЕСТ Кладбище списка")
+        self.assertTrue(row["belongings_delivery_at"])
+        self.assertTrue(row["farewell_departure_at"])
+        hidden = self.as_user(self.agent).get("/api/orders/")
+        self.assertEqual(hidden.status_code, 200, hidden.data)
+        agent_row = next(item for item in hidden.data["results"] if item["id"] == self.own.id)
+        self.assertEqual(agent_row["customer_phone"], "")
+        self.assertTrue(agent_row["phone_hidden"])
+
     def test_logistician_board_splits_contractor_tasks_and_open_counts(self):
         from .models import Assignment, Contractor, Notification
 

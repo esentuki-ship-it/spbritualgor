@@ -81,7 +81,8 @@ function StaffOrdersPage() {
             : ""
   const rows = query.data ? unwrap(query.data) : []
   const logisticianDesk = Boolean(me?.roles.includes("admin_logistician")) && !hasDirectorAccess(me)
-  const tintOrders = hasDirectorAccess(me) || logisticianDesk
+  const showOrderFacts = hasDirectorAccess(me) || logisticianDesk
+  const tintOrders = showOrderFacts
   return (
     <div>
       <PageHeader
@@ -150,7 +151,7 @@ function StaffOrdersPage() {
             }
             text={`${order.customer_name || "Заказчик не указан"} · ${order.number}${order.settlement_label ? ` · ${order.settlement_label}` : ""} · ${order.agent?.name || "агент не назначен"}`}
           >
-            {logisticianDesk ? (
+            {showOrderFacts ? (
               <OrderFactLines
                 fio={order.deceased_name || order.customer_name || ""}
                 phone={order.customer_phone}
