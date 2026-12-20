@@ -574,6 +574,13 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(detail.data["deceased"]["death_place"], "ТЕСТ квартира")
         self.assertEqual(detail.data["burial_place"]["name"], "ТЕСТ Кладбище усопшего")
         self.assertEqual(detail.data["burial_place"]["address"], "ТЕСТ адрес кладбища")
+        logistician = self.as_user(self.admin).get(f"/api/orders/{self.own.id}/")
+        self.assertEqual(logistician.status_code, 200, logistician.data)
+        self.assertEqual(logistician.data["deceased"]["full_name"], "ТЕСТ Усопший Пётр Петрович")
+        self.assertEqual(logistician.data["deceased"]["birth_date"], "1940-01-02")
+        self.assertEqual(logistician.data["deceased"]["death_date"], "2026-11-01")
+        self.assertEqual(logistician.data["deceased"]["death_place"], "ТЕСТ квартира")
+        self.assertEqual(logistician.data["burial_place"]["name"], "ТЕСТ Кладбище усопшего")
         self.assertEqual(self.as_user(self.agent).get(f"/api/orders/{self.foreign.id}/").status_code, 404)
         self.assertEqual(
             self.as_user(self.agent).patch(
