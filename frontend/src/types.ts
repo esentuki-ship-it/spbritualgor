@@ -232,6 +232,7 @@ export type Deceased = {
   full_name: string
   birth_date: string | null
   death_date: string | null
+  death_place: string
   is_test: boolean
 }
 

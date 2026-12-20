@@ -544,6 +544,65 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(agent_row["customer_phone"], "")
         self.assertTrue(agent_row["phone_hidden"])
 
+    def test_director_deceased_tab_returns_full_deceased_facts(self):
+        from datetime import date
+
+        from .models import Deceased, Place
+
+        cemetery = Place.objects.create(
+            name="ТЕСТ Кладбище усопшего",
+            address="ТЕСТ адрес кладбища",
+            is_cemetery=True,
+            is_test=True,
+        )
+        deceased = Deceased.objects.create(
+            full_name="ТЕСТ Усопший Пётр Петрович",
+            birth_date=date(1940, 1, 2),
+            death_date=date(2026, 11, 1),
+            death_place="ТЕСТ квартира",
+            is_test=True,
+        )
+        self.own.deceased = deceased
+        self.own.burial_place = cemetery
+        self.own.checked_out = True
+        self.own.save(update_fields=["deceased", "burial_place", "checked_out"])
+        detail = self.as_user(self.director).get(f"/api/orders/{self.own.id}/")
+        self.assertEqual(detail.status_code, 200, detail.data)
+        self.assertEqual(detail.data["deceased"]["full_name"], "ТЕСТ Усопший Пётр Петрович")
+        self.assertEqual(detail.data["deceased"]["birth_date"], "1940-01-02")
+        self.assertEqual(detail.data["deceased"]["death_date"], "2026-11-01")
+        self.assertEqual(detail.data["deceased"]["death_place"], "ТЕСТ квартира")
+        self.assertEqual(detail.data["burial_place"]["name"], "ТЕСТ Кладбище усопшего")
+        self.assertEqual(detail.data["burial_place"]["address"], "ТЕСТ адрес кладбища")
+        self.assertEqual(self.as_user(self.agent).get(f"/api/orders/{self.foreign.id}/").status_code, 404)
+        self.assertEqual(
+            self.as_user(self.agent).patch(
+                f"/api/orders/{self.own.id}/",
+                {"death_place": "ТЕСТ чужое место"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.as_user(self.admin).patch(
+                f"/api/orders/{self.own.id}/",
+                {"death_place": "ТЕСТ место логиста"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        opened = self.as_user(self.director).post(f"/api/orders/{self.own.id}/editing/", {"open": True}, format="json")
+        self.assertEqual(opened.status_code, 200, opened.data)
+        saved = self.as_user(self.director).patch(
+            f"/api/orders/{self.own.id}/",
+            {"death_place": "ТЕСТ больница"},
+            format="json",
+        )
+        self.assertEqual(saved.status_code, 200, saved.data)
+        self.assertEqual(saved.data["deceased"]["death_place"], "ТЕСТ больница")
+        deceased.refresh_from_db()
+        self.assertEqual(deceased.death_place, "ТЕСТ больница")
+
     def test_logistician_board_splits_contractor_tasks_and_open_counts(self):
         from .models import Assignment, Contractor, Notification
 
@@ -2991,6 +3050,7 @@ class RoleAccessTests(APITestCase):
                 "deceased_name": "ТЕСТ Новый усопший",
                 "birth_date": "1940-01-02",
                 "death_date": "2026-11-01",
+                "death_place": "ТЕСТ место смерти",
                 "burial_method": "cargo_200",
                 "morgue_id": morgue.id,
                 "belongings_delivery_at": "2026-11-08",
@@ -3009,6 +3069,7 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(created.status_code, 201, created.data)
         self.assertEqual(created.data["customer_name"], "ТЕСТ Заказчик повтор")
         self.assertEqual(created.data["deceased"]["full_name"], "ТЕСТ Новый усопший")
+        self.assertEqual(created.data["deceased"]["death_place"], "ТЕСТ место смерти")
         self.assertEqual(created.data["burial_method"], "cargo_200")
         self.assertEqual(created.data["burial_label"], "груз 200 - самолет")
         self.assertEqual(created.data["morgue"]["name"], "ТЕСТ Морг оформления")

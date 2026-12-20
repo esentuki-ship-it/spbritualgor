@@ -401,7 +401,7 @@ class ContactSerializer(serializers.ModelSerializer):
 class DeceasedSerializer(serializers.ModelSerializer):
     class Meta:
         model = Deceased
-        fields = ["id", "full_name", "birth_date", "death_date", "is_test", "created_at"]
+        fields = ["id", "full_name", "birth_date", "death_date", "death_place", "is_test", "created_at"]
         read_only_fields = ["created_at"]
 
     def validate_full_name(self, value):
@@ -1166,6 +1166,7 @@ class OrderSerializer(serializers.ModelSerializer):
     )
     birth_date = serializers.DateField(write_only=True, required=False, allow_null=True)
     death_date = serializers.DateField(write_only=True, required=False, allow_null=True)
+    death_place = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=300)
     planned_place = NameIdSerializer(read_only=True)
     planned_place_id = serializers.PrimaryKeyRelatedField(
         source="planned_place",
@@ -1216,6 +1217,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "belongings_delivery_at",
             "farewell_departure_at",
             "birth_date",
+            "death_place",
             "death_date",
             "planned_place",
             "planned_place_id",
@@ -1417,23 +1419,32 @@ class OrderSerializer(serializers.ModelSerializer):
             "new_deceased_name": validated_data.pop("new_deceased_name", ""),
             "birth_date": validated_data.pop("birth_date", None),
             "death_date": validated_data.pop("death_date", None),
+            "death_place": validated_data.pop("death_place", None),
+            "death_place_set": "death_place" in self.initial_data,
         }
 
     def _apply_deceased_dates(self, order, extra):
         birth = extra.get("birth_date")
         death = extra.get("death_date")
-        if birth is None and death is None:
+        place_set = extra.get("death_place_set")
+        if birth is None and death is None and not place_set:
             return
         if order.deceased_id is None:
             raise serializers.ValidationError("Сначала укажите ФИО покойного, затем даты.")
         deceased = order.deceased
+        fields = ["updated_at"]
         if birth is not None:
             deceased.birth_date = birth
+            fields.append("birth_date")
         if death is not None:
             deceased.death_date = death
+            fields.append("death_date")
+        if place_set:
+            deceased.death_place = str(extra.get("death_place") or "").strip()[:300]
+            fields.append("death_place")
         if deceased.birth_date and deceased.death_date and deceased.death_date < deceased.birth_date:
             raise serializers.ValidationError({"death_date": "Дата смерти раньше даты рождения."})
-        deceased.save(update_fields=["birth_date", "death_date", "updated_at"])
+        deceased.save(update_fields=fields)
 
     def _apply_party(self, order, extra):
         name = (extra.get("new_customer_name") or "").strip()

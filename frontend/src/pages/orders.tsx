@@ -309,6 +309,7 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
   const [deceasedName, setDeceasedName] = useState(order.deceased?.full_name ?? "")
   const [birthDate, setBirthDate] = useState(order.deceased?.birth_date ?? "")
   const [deathDate, setDeathDate] = useState(order.deceased?.death_date ?? "")
+  const [deathPlace, setDeathPlace] = useState(order.deceased?.death_place ?? "")
   const [morgueId, setMorgueId] = useState(order.morgue ? String(order.morgue.id) : "")
   const [burialPlaceId, setBurialPlaceId] = useState(order.burial_place ? String(order.burial_place.id) : "")
   const [email, setEmail] = useState(order.client_email ?? "")
@@ -377,6 +378,7 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
         new_deceased_name: deceasedName,
         birth_date: birthDate || null,
         death_date: deathDate || null,
+        death_place: deathPlace,
         morgue_id: morgueId ? Number(morgueId) : null,
         burial_place_id: burialPlaceId ? Number(burialPlaceId) : null,
         belongings_delivery_at: fromMoscowInput(deliveryAt),
@@ -658,6 +660,9 @@ function OrderEditor({ order, reload }: { order: OrderDetail; reload: () => void
             </Field>
             <Field label="Дата смерти">
               <Input type="date" value={deathDate} onChange={(event) => setDeathDate(event.target.value)} />
+            </Field>
+            <Field label="Место смерти">
+              <Input value={deathPlace} onChange={(event) => setDeathPlace(event.target.value)} />
             </Field>
             <Field label="Способ захоронения">
               <select className="flex h-10 w-full rounded-lg border border-line bg-white px-3 text-sm" value={burial} onChange={(event) => setBurial(event.target.value)}>
@@ -1184,8 +1189,28 @@ function DeceasedTab({ order, reload }: { order: OrderDetail; reload: () => void
 
   return (
     <div className="space-y-3">
-      <p className="text-sm">Сейчас: {order.deceased?.full_name || "не указан"}.</p>
-      <p className="text-sm text-muted">На первом обращении ФИО не обязательно. Другие персональные поля не заведены.</p>
+      <div className="space-y-2 text-sm">
+        {[
+          ["ФИО", order.deceased?.full_name || "не указано"],
+          ["Дата рождения", order.deceased?.birth_date ? formatDay(order.deceased.birth_date) : "не указана"],
+          ["Дата смерти", order.deceased?.death_date ? formatDay(order.deceased.death_date) : "не указана"],
+          ["Место смерти", order.deceased?.death_place || "не указано"],
+          [
+            "Место погребения",
+            order.burial_place
+              ? order.burial_place.address
+                ? `${order.burial_place.name} — ${order.burial_place.address}`
+                : order.burial_place.name
+              : "не указано",
+          ],
+        ].map(([label, value]) => (
+          <p key={label}>
+            <span className="text-muted">{label}: </span>
+            {value}
+          </p>
+        ))}
+      </div>
+      <p className="text-sm text-muted">На первом обращении ФИО не обязательно.</p>
       {order.access.edit_deceased ? (
       <div className="space-y-3">
       <div className="flex gap-2">

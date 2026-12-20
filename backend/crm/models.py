@@ -312,6 +312,7 @@ class Deceased(TimeStamped):
     full_name = models.CharField("ФИО", max_length=300)
     birth_date = models.DateField("дата рождения", null=True, blank=True)
     death_date = models.DateField("дата смерти", null=True, blank=True)
+    death_place = models.CharField("место смерти", max_length=300, blank=True)
     is_test = models.BooleanField("тестовая запись", default=False)
 
     class Meta:

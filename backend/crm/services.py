@@ -1210,6 +1210,7 @@ def submit_agent_checkout(actor, data):
     pay_coverage = _checkout_choice(data.get("pay_coverage"), Order.PayCoverage, "pay_coverage")
     birth = _checkout_day(data.get("birth_date"), "birth_date")
     death = _checkout_day(data.get("death_date"), "death_date")
+    death_place = str(data.get("death_place") or "").strip()[:300]
     if birth and death and death < birth:
         raise ValidationError({"death_date": "Дата смерти раньше даты рождения."})
     delivery_at = _checkout_moment(data.get("belongings_delivery_at"), "belongings_delivery_at")
@@ -1330,11 +1331,12 @@ def submit_agent_checkout(actor, data):
             "updated_at",
         ]
     )
-    if deceased_name and order.deceased_id and (birth or death):
+    if deceased_name and order.deceased_id and (birth or death or death_place):
         deceased = order.deceased
         deceased.birth_date = birth
         deceased.death_date = death
-        deceased.save(update_fields=["birth_date", "death_date", "updated_at"])
+        deceased.death_place = death_place
+        deceased.save(update_fields=["birth_date", "death_date", "death_place", "updated_at"])
     for row in prepared:
         OrderLine.objects.create(order=order, **row)
     if prepared:

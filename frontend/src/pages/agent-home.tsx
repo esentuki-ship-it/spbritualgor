@@ -1234,6 +1234,7 @@ type CheckoutDraft = {
   deceasedName: string
   birth: string
   death: string
+  deathPlace: string
   burial: string
   morgueDate: string
   morgueId: string
@@ -1259,6 +1260,7 @@ function emptyDraft(): CheckoutDraft {
     deceasedName: "",
     birth: "",
     death: "",
+    deathPlace: "",
     burial: "burial",
     morgueDate: "",
     morgueId: "",
@@ -1375,6 +1377,7 @@ function CheckoutScreen({
           deceased_name: draft.deceasedName,
           birth_date: draft.birth || null,
           death_date: draft.death || null,
+          death_place: draft.deathPlace,
           burial_method: draft.burial,
           morgue_id: draft.morgueId ? Number(draft.morgueId) : null,
           burial_place_id: draft.burialPlaceId ? Number(draft.burialPlaceId) : null,
@@ -1490,6 +1493,10 @@ function CheckoutScreen({
         <label className="flex items-center gap-3 border-t border-[#eee] py-2">
           <span className="w-36 shrink-0 text-sm text-[#666]">Дата смерти</span>
           <input className={inputClass} type="date" value={draft.death} onChange={(event) => update({ death: event.target.value })} />
+        </label>
+        <label className="flex items-center gap-3 border-t border-[#eee] py-2">
+          <span className="w-36 shrink-0 text-sm text-[#666]">Место смерти</span>
+          <input className={inputClass} value={draft.deathPlace} onChange={(event) => update({ deathPlace: event.target.value })} />
         </label>
       </section>
       <section className="rounded-2xl bg-white px-4 py-2 shadow-[0_1px_4px_rgba(0,0,0,0.05)]">
