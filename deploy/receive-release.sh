@@ -37,11 +37,24 @@ check_health() {
 archive="$(mktemp)"
 trap 'rm -f -- "$archive"' EXIT
 cat > "$archive"
+install_phone_nginx() {
+  # sudoers разрешает только установщик из live/current, не путь внутри releases/.
+  local installer="$root/live/current/deploy/install-nginx-site.sh"
+  if [[ -f "$installer" ]]; then
+    if sudo -n /usr/bin/bash "$installer"; then
+      echo "Nginx serves cabinet files directly."
+    else
+      echo "Nginx was not reloaded. Run the site installer as root so phones do not load scripts through the application."
+    fi
+  fi
+}
+
 if [[ "$previous" == "$release" ]]; then
   if ! check_health; then
     restart
     check_health
   fi
+  install_phone_nginx
   echo "Commit $commit is already active."
   exit 0
 fi
@@ -68,13 +81,7 @@ activate() {
   mv -Tf -- "$root/live/next" "$current"
 }
 activate "$release"
-if [[ -f "$release/deploy/install-nginx-site.sh" ]]; then
-  if sudo -n /usr/bin/bash "$release/deploy/install-nginx-site.sh"; then
-    echo "Nginx serves cabinet files directly."
-  else
-    echo "Nginx was not reloaded. Run the site installer as root so phones do not load scripts through the application."
-  fi
-fi
+install_phone_nginx
 if restart && check_health; then
   echo "Deployed and verified $commit."
   exit 0

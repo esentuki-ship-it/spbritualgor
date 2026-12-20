@@ -3992,3 +3992,39 @@ class IPhoneCabinetTests(SimpleTestCase):
         self.assertIn("Кабинет", b"".join(order).decode())
         self.assertEqual(worker["Cache-Control"], "no-cache")
         self.assertNotIn("Content-Disposition", worker)
+
+    def test_boot_screen_retries_when_the_phone_script_stalls(self):
+        page = (Path(settings.BASE_DIR).parent / "frontend" / "index.html").read_text(encoding="utf-8")
+        script = (Path(settings.BASE_DIR).parent / "frontend" / "src" / "main.tsx").read_text(encoding="utf-8")
+        self.assertIn("Открываю кабинет", page)
+        self.assertIn("data-boot", page)
+        self.assertIn("Кабинет не открылся", page)
+        self.assertIn('removeAttribute("data-boot")', script)
+
+    def test_phone_nginx_install_uses_the_allowed_current_release(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import Mock
+
+        from .phone_nginx import ensure_phone_nginx
+
+        with TemporaryDirectory() as folder:
+            installer = Path(folder) / "install-nginx-site.sh"
+            installer.write_text("#!/bin/bash\n", encoding="utf-8")
+            runner = Mock(return_value=Mock(returncode=0, stdout="ok", stderr=""))
+            with override_settings(DEBUG=False, SERVE_FRONTEND=True):
+                skipped = ensure_phone_nginx(installer=installer, runner=runner)
+                self.assertFalse(skipped)
+                runner.assert_not_called()
+                from unittest.mock import patch
+
+                with patch("crm.phone_nginx.sys.argv", ["gunicorn"]):
+                    installed = ensure_phone_nginx(installer=installer, runner=runner)
+        self.assertTrue(installed)
+        runner.assert_called_once()
+        self.assertEqual(runner.call_args.args[0][:3], ["sudo", "-n", "/usr/bin/bash"])
+
+        source = (Path(settings.BASE_DIR) / "crm" / "phone_nginx.py").read_text(encoding="utf-8")
+        self.assertIn("/opt/ritual-crm-actions/live/current/deploy/install-nginx-site.sh", source)
+        receive = (Path(settings.BASE_DIR).parent / "deploy" / "receive-release.sh").read_text(encoding="utf-8")
+        self.assertIn('installer="$root/live/current/deploy/install-nginx-site.sh"', receive)
+        self.assertNotIn('sudo -n /usr/bin/bash "$release/deploy/install-nginx-site.sh"', receive)

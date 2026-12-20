@@ -13,7 +13,10 @@ if ("serviceWorker" in navigator) {
   })
 }
 
-createRoot(document.getElementById("root")!).render(
+const rootElement = document.getElementById("root")!
+rootElement.removeAttribute("data-boot")
+
+createRoot(rootElement).render(
   <StrictMode>
     <BrowserRouter>
       <App />

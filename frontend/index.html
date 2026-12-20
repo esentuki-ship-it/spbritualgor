@@ -13,7 +13,41 @@
     <title>Кабинет службы</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root" data-boot="1">
+      <p style="margin: 2rem 1.25rem; font-family: sans-serif; color: #221c18;">Открываю кабинет…</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      (function () {
+        var root = document.getElementById("root");
+        var key = "ritual.boot";
+        function stillBooting() {
+          return root && root.getAttribute("data-boot") === "1";
+        }
+        function showFailure() {
+          if (!stillBooting()) return;
+          root.removeAttribute("data-boot");
+          root.innerHTML =
+            '<p style="margin: 2rem 1.25rem; font-family: sans-serif; color: #221c18;">Кабинет не открылся. Проверьте связь.</p>' +
+            '<p style="margin: 0 1.25rem;"><button type="button" style="min-height: 44px; padding: 0 16px;">Обновить</button></p>';
+          var button = root.querySelector("button");
+          if (button) button.addEventListener("click", function () { window.location.reload(); });
+        }
+        function retryOrFail() {
+          if (!stillBooting()) return;
+          var attempt = 0;
+          try { attempt = Number(sessionStorage.getItem(key) || "0"); } catch (error) { attempt = 0; }
+          if (attempt >= 2) {
+            showFailure();
+            return;
+          }
+          try { sessionStorage.setItem(key, String(attempt + 1)); } catch (error) {}
+          window.location.reload();
+        }
+        window.setTimeout(retryOrFail, 8000);
+        var moduleScript = document.querySelector('script[type="module"]');
+        if (moduleScript) moduleScript.addEventListener("error", retryOrFail);
+      })();
+    </script>
   </body>
 </html>
