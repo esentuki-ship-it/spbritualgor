@@ -795,7 +795,7 @@ def _remember_incoming(*, messenger, external_chat_id, external_user_id, externa
 
     if external_id and ClientMessage.objects.filter(external_id=external_id).exists():
         return ClientMessage.objects.select_related("appeal").get(external_id=external_id).appeal
-    appeal = Appeal.objects.filter(messenger=messenger, external_chat_id=external_chat_id).order_by("-id").first()
+    appeal = Appeal.all_objects.filter(messenger=messenger, external_chat_id=external_chat_id).order_by("-id").first()
     if appeal is None:
         label = MESSENGER_LABELS.get(messenger, messenger)
         appeal = Appeal.objects.create(

@@ -30,6 +30,9 @@ import type { Appeal, CallLog, CatalogItem, Contact, Matches, OrderAccess, Order
 export function AppealsPage() {
   const [params, setParams] = useSearchParams()
   const [draft, setDraft] = useState(params.get("q") ?? "")
+  const [deleteTarget, setDeleteTarget] = useState<Appeal | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
   const meta = useMeta()
   const me = useMe()
   const query = useQuery<Page<Appeal>>(
@@ -113,21 +116,68 @@ export function AppealsPage() {
       ) : (
         <div className="space-y-2">
           {rows.map((appeal) => (
-            <RecordLink
-              key={appeal.id}
-              to={`/appeals/${appeal.id}`}
-              title={`${appeal.number} · ${appeal.person_name || "Имя не указано"}`}
-              meta={
-                <span className="flex items-center gap-2">
-                  <TestMark on={appeal.is_test} />
-                  <StatusText label={appeal.status_label} tone={toneFor(appeal.status)} />
-                </span>
-              }
-              text={`${appeal.phone_hidden ? "Номер скрыт" : appeal.phone || "Телефон не указан"} · ${appeal.source?.name || "источник не указан"} · ${appeal.summary || "Суть не заполнена"} · ${appeal.agent ? appeal.agent.name : "агент не назначен"}`}
-            />
+            <div key={appeal.id} className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+              <div className="min-w-0 flex-1">
+                <RecordLink
+                  to={`/appeals/${appeal.id}`}
+                  title={`${appeal.number} · ${appeal.person_name || "Имя не указано"}`}
+                  meta={
+                    <span className="flex items-center gap-2">
+                      <TestMark on={appeal.is_test} />
+                      <StatusText label={appeal.status_label} tone={toneFor(appeal.status)} />
+                    </span>
+                  }
+                  text={`${appeal.phone_hidden ? "Номер скрыт" : appeal.phone || "Телефон не указан"} · ${appeal.source?.name || "источник не указан"} · ${appeal.summary || "Суть не заполнена"} · ${appeal.agent ? appeal.agent.name : "агент не назначен"}`}
+                />
+              </div>
+              {appeal.can_delete ? (
+                <Button
+                  type="button"
+                  variant="danger"
+                  className="sm:self-center"
+                  onClick={() => {
+                    setDeleteError(null)
+                    setDeleteTarget(appeal)
+                  }}
+                >
+                  Удалить
+                </Button>
+              ) : null}
+            </div>
           ))}
         </div>
       )}
+      <Dialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
+        <DialogContent>
+          <DialogTitle>Удалить обращение?</DialogTitle>
+          <DialogDescription>
+            {deleteTarget ? `${deleteTarget.number} пропадёт у всех ролей. Запись и история останутся в базе.` : ""}
+          </DialogDescription>
+          <FormError message={deleteError} />
+          <Button
+            className="mt-3"
+            variant="danger"
+            disabled={pending || !deleteTarget}
+            onClick={() => {
+              if (!deleteTarget) return
+              setPending(true)
+              setDeleteError(null)
+              void api(`/api/appeals/${deleteTarget.id}/`, { method: "DELETE" })
+                .then(() => {
+                  setDeleteTarget(null)
+                  refreshCabinet()
+                  void query.reload()
+                })
+                .catch((reason: unknown) => {
+                  setDeleteError(reason instanceof Error ? reason.message : "Обращение не удалено.")
+                })
+                .finally(() => setPending(false))
+            }}
+          >
+            Удалить
+          </Button>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
@@ -390,6 +440,9 @@ function AppealEditor({
   const [saved, setSaved] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [orderOpen, setOrderOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const navigate = useNavigate()
 
   async function save() {
     setError(null)
@@ -444,15 +497,47 @@ function AppealEditor({
         title={personName || "Без имени"}
         text={`${formatDateTime(appeal.created_at)}${appeal.deal ? ` · Сделка ${appeal.deal.number}: ${appeal.deal.stage_label}` : ""}`}
         action={
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2">
             <TestMark on={appeal.is_test} />
             <StatusText label={appeal.status_label} tone={toneFor(status)} />
+            {appeal.can_delete ? (
+              <Button type="button" variant="danger" size="sm" onClick={() => setDeleteOpen(true)}>
+                Удалить
+              </Button>
+            ) : null}
           </span>
         }
       />
       {appeal.is_repeat ? (
         <p className="rounded-lg bg-amber-soft px-3 py-2 text-sm text-amber">Повторное. Ниже история прошлых заказов по этому номеру.</p>
       ) : null}
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent>
+          <DialogTitle>Удалить обращение?</DialogTitle>
+          <DialogDescription>{appeal.number} пропадёт у всех ролей. Запись и история останутся в базе.</DialogDescription>
+          <FormError message={deleteError} />
+          <Button
+            className="mt-3"
+            variant="danger"
+            disabled={pending}
+            onClick={() => {
+              setPending(true)
+              setDeleteError(null)
+              void api(`/api/appeals/${appeal.id}/`, { method: "DELETE" })
+                .then(() => {
+                  refreshCabinet()
+                  navigate("/appeals")
+                })
+                .catch((reason: unknown) => {
+                  setDeleteError(reason instanceof Error ? reason.message : "Обращение не удалено.")
+                  setPending(false)
+                })
+            }}
+          >
+            Удалить
+          </Button>
+        </DialogContent>
+      </Dialog>
       {canAccept ? (
         <Button
           onClick={() =>

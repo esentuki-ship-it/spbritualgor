@@ -4,6 +4,11 @@ from django.db import models
 from .utils import normalize_phone
 
 
+class LiveAppealManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
 class StaffRole(models.Model):
     """Роль сотрудника. У сотрудника может быть несколько ролей, их права складываются."""
 
@@ -434,6 +439,18 @@ class Appeal(TimeStamped):
     external_user_id = models.CharField("пользователь мессенджера", max_length=64, blank=True)
     external_chat_type = models.CharField("тип чата", max_length=16, blank=True)
     is_test = models.BooleanField("тестовая запись", default=False)
+    deleted_at = models.DateTimeField("когда скрыли", null=True, blank=True)
+    deleted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="appeals_hidden",
+        verbose_name="кто скрыл",
+    )
+
+    objects = LiveAppealManager()
+    all_objects = models.Manager()
 
     class Meta:
         ordering = ["-created_at"]

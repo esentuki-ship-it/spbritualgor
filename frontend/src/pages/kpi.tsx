@@ -1,5 +1,8 @@
+import { Link } from "react-router-dom"
+
 import { useQuery } from "../api.ts"
 import { Empty, LoadError, Loading, PageHeader } from "../components/bits.tsx"
+import { Button } from "../components/ui/button.tsx"
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card.tsx"
 import { formatMoney } from "../format.ts"
 
@@ -69,6 +72,14 @@ export function KpiPage() {
               </p>
               <p>Без рекламаций: {share(agent.without_complaint_share)}</p>
               <p>Оценка клиента: {agent.rating_avg === null ? "нет оценок" : `${agent.rating_avg} · ${agent.rating_count}`}</p>
+              <div className="flex flex-wrap gap-2 pt-2">
+                <Button asChild variant="outline" size="sm">
+                  <Link to={`/orders?agent=${agent.agent_id}&open=1`}>В работе</Link>
+                </Button>
+                <Button asChild variant="outline" size="sm">
+                  <Link to={`/orders?agent=${agent.agent_id}&stage=completed`}>Выполнены</Link>
+                </Button>
+              </div>
             </CardContent>
           </Card>
         ))}

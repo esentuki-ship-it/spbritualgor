@@ -42,7 +42,7 @@ from .services import (
     order_snapshot,
     ORDER_LABELS,
 )
-from .access import Cap, has, hides_contact_phone, hides_customer_phone, sees_order_money
+from .access import Cap, has, has_director_access, hides_contact_phone, hides_customer_phone, sees_order_money
 from .utils import display_user, format_money, scrub_phones
 
 
@@ -485,6 +485,12 @@ class AppealSerializer(serializers.ModelSerializer):
     attracted_by = StaffBriefSerializer(read_only=True)
     assigned_at = serializers.DateTimeField(read_only=True)
     accepted_at = serializers.DateTimeField(read_only=True)
+    can_delete = serializers.SerializerMethodField()
+
+    def get_can_delete(self, obj):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        return bool(user and has_director_access(user))
 
     class Meta:
         model = Appeal
@@ -525,10 +531,11 @@ class AppealSerializer(serializers.ModelSerializer):
             "attracted_by",
             "assigned_at",
             "accepted_at",
+            "can_delete",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["number", "created_at", "updated_at"]
+        read_only_fields = ["number", "created_at", "updated_at", "can_delete"]
 
     def get_possible_matches(self, obj):
         if not self.context.get("include_matches"):

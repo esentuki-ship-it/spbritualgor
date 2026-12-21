@@ -750,7 +750,24 @@ class HistoryView(APIView):
 
 class AppealViewSet(IdempotentCreateMixin, viewsets.ModelViewSet):
     serializer_class = AppealSerializer
-    http_method_names = ["get", "post", "patch", "head", "options"]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def perform_destroy(self, instance):
+        if not has_director_access(self.request.user):
+            raise PermissionDenied("Обращение скрывает директор.")
+        instance.deleted_at = timezone.now()
+        instance.deleted_by = self.request.user
+        instance.save(update_fields=["deleted_at", "deleted_by", "updated_at"])
+        log_change(
+            actor=self.request.user,
+            entity_type="appeal",
+            entity_id=instance.id,
+            field="deleted_at",
+            field_label="Скрытие обращения",
+            old_value="",
+            new_value=instance.number,
+            appeal=instance,
+        )
 
     def get_object(self):
         try:
@@ -1033,6 +1050,11 @@ class OrderViewSet(IdempotentCreateMixin, viewsets.ModelViewSet):
         appeal = self.request.query_params.get("appeal", "").strip()
         if appeal:
             queryset = queryset.filter(appeal_id=appeal)
+        agent = self.request.query_params.get("agent", "").strip()
+        if agent:
+            if not agent.isascii() or not agent.isdecimal():
+                raise ValidationError({"agent": "Укажите номер агента."})
+            queryset = queryset.filter(agent_id=int(agent))
         query = self.request.query_params.get("q", "").strip()
         if query:
             queryset = queryset.filter(
@@ -1783,7 +1805,7 @@ class FeedbackThreadView(APIView):
     authentication_classes = []
 
     def get_appeal(self, token):
-        appeal = Appeal.objects.filter(reply_token=token).first()
+        appeal = Appeal.all_objects.filter(reply_token=token).first()
         if appeal is None:
             raise NotFound("Переписка не найдена.")
         return appeal

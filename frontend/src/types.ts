@@ -124,6 +124,7 @@ export type Appeal = {
   attracted_by: Person | null
   assigned_at: string | null
   accepted_at: string | null
+  can_delete?: boolean
   created_at: string
 }
 

@@ -48,9 +48,9 @@ export function OrdersPage() {
 }
 
 function directorOrderTint(order: OrderListItem) {
-  if (order.settlement_status === "open") return "bg-[#f6e4e1]"
-  if (order.stage === "completed") return "bg-[#f6eadc]"
-  if (order.settlement_status === "settled") return "bg-[#e3f0e4]"
+  if (order.settlement_status === "open") return "bg-[#efc0b8]"
+  if (order.stage === "completed") return "bg-[#efd0b0]"
+  if (order.settlement_status === "settled") return "bg-[#c5e3c8]"
   return ""
 }
 
@@ -67,6 +67,7 @@ function StaffOrdersPage() {
       unpaid: params.get("unpaid") ?? "",
       handed: params.get("handed") ?? "",
       transport: params.get("transport") ?? "",
+      agent: params.get("agent") ?? "",
     }),
   )
   const listNote =
@@ -78,7 +79,11 @@ function StaffOrdersPage() {
           ? "Передан подрядчику: заказы, переданные на товары."
           : params.get("transport") === "1"
             ? "Назначен транспорт: заказы с назначенным транспортом."
-            : ""
+            : params.get("agent") && params.get("stage") === "completed"
+              ? "Выполненные заказы выбранного агента."
+              : params.get("agent")
+                ? "Заказы выбранного агента."
+                : ""
   const rows = query.data ? unwrap(query.data) : []
   const logisticianDesk = Boolean(me?.roles.includes("admin_logistician")) && !hasDirectorAccess(me)
   const showOrderFacts = hasDirectorAccess(me) || logisticianDesk
@@ -151,6 +156,7 @@ function StaffOrdersPage() {
             }
             text={`${order.customer_name || "Заказчик не указан"} · ${order.number}${order.settlement_label ? ` · ${order.settlement_label}` : ""} · ${order.agent?.name || "агент не назначен"}`}
           >
+            {order.lines_total ? <p className="mt-2 text-sm">Сумма: {formatMoney(order.lines_total)} ₽</p> : null}
             {showOrderFacts ? (
               <OrderFactLines
                 fio={order.deceased_name || order.customer_name || ""}

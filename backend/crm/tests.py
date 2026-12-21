@@ -159,7 +159,7 @@ class CrmApiTests(APITestCase):
         )
         self.assertEqual(saved.status_code, 200, saved.data)
         removed = self.desk.delete(f"/api/appeals/{appeal_id}/")
-        self.assertEqual(removed.status_code, 405)
+        self.assertEqual(removed.status_code, 403)
         self.assertTrue(Appeal.objects.filter(pk=appeal_id).exists())
 
     def test_line_amount_and_cost_history(self):
@@ -693,6 +693,64 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(again.data["unread"], 1)
         self.assertEqual([item["id"] for item in again.data["items"]], [second.id])
         self.assertEqual(Notification.objects.filter(pk=first.id).count(), 1)
+
+    def test_kpi_order_links_filter_by_agent_and_keep_money_hidden(self):
+        done = Order.objects.create(
+            number="ЗАК-РОЛЬ-ГОТОВ-АГЕНТ",
+            agent=self.agent,
+            stage=Order.Stage.COMPLETED,
+            is_test=True,
+        )
+        director = self.as_user(self.director)
+        opened = director.get(f"/api/orders/?agent={self.agent.id}&open=1")
+        self.assertEqual(opened.status_code, 200, opened.data)
+        self.assertEqual({row["id"] for row in opened.data["results"]}, {self.own.id})
+        completed = director.get(f"/api/orders/?agent={self.agent.id}&stage=completed")
+        self.assertEqual({row["id"] for row in completed.data["results"]}, {done.id})
+        self.assertIsNotNone(completed.data["results"][0]["lines_total"])
+        bad = director.get("/api/orders/?agent=чужой")
+        self.assertEqual(bad.status_code, 400)
+        agent_view = self.as_user(self.agent).get(f"/api/orders/?agent={self.other.id}&open=1")
+        self.assertEqual(agent_view.status_code, 200, agent_view.data)
+        self.assertEqual(agent_view.data["results"], [])
+        dispatcher_row = self.as_user(self.dispatcher).get(f"/api/orders/{self.own.id}/")
+        self.assertIsNone(dispatcher_row.data["lines_total"])
+        listed = self.as_user(self.dispatcher).get("/api/orders/?open=1")
+        own_row = next(row for row in listed.data["results"] if row["id"] == self.own.id)
+        self.assertIsNone(own_row["lines_total"])
+
+    def test_director_hides_appeal_from_every_role(self):
+        appeal = Appeal.objects.create(
+            number="ОБР-СКРЫТЬ",
+            summary="ТЕСТ. Скрыть обращение",
+            status=Appeal.Status.IN_PROGRESS,
+            agent=self.agent,
+            is_test=True,
+        )
+        for user in (self.dispatcher, self.agent):
+            denied = self.as_user(user).delete(f"/api/appeals/{appeal.id}/")
+            self.assertEqual(denied.status_code, 403, user.username)
+            self.assertTrue(Appeal.objects.filter(pk=appeal.id).exists())
+        hidden_from_logistician = self.as_user(self.admin).delete(f"/api/appeals/{appeal.id}/")
+        self.assertIn(hidden_from_logistician.status_code, (403, 404))
+        self.assertTrue(Appeal.objects.filter(pk=appeal.id).exists())
+        listed = self.as_user(self.director).get("/api/appeals/")
+        row = next(item for item in listed.data["results"] if item["id"] == appeal.id)
+        self.assertTrue(row["can_delete"])
+        hidden = self.as_user(self.director).delete(f"/api/appeals/{appeal.id}/")
+        self.assertEqual(hidden.status_code, 204)
+        self.assertFalse(Appeal.objects.filter(pk=appeal.id).exists())
+        stored = Appeal.all_objects.get(pk=appeal.id)
+        self.assertIsNotNone(stored.deleted_at)
+        self.assertEqual(stored.deleted_by_id, self.director.id)
+        self.assertTrue(
+            HistoryEntry.objects.filter(appeal_id=appeal.id, field="deleted_at", new_value=appeal.number).exists()
+        )
+        for user in (self.director, self.dispatcher, self.admin, self.agent):
+            client = self.as_user(user)
+            self.assertEqual(client.get(f"/api/appeals/{appeal.id}/").status_code, 404)
+            numbers = {item["number"] for item in client.get("/api/appeals/").data["results"]}
+            self.assertNotIn(appeal.number, numbers)
 
     def person(self, username, role):
         user = User.objects.create(username=username, last_name="ТЕСТ", first_name=username)
@@ -3426,7 +3484,7 @@ class RoleAccessTests(APITestCase):
         self.assertEqual(created.data["recommender"]["name"], "ТЕСТ Рекомендатель")
         self.assertEqual(created.data["source"]["name"], "Рекомендация")
         removed = agent.delete(f"/api/appeals/{created.data['id']}/")
-        self.assertEqual(removed.status_code, 405)
+        self.assertEqual(removed.status_code, 403)
         self.assertTrue(Appeal.objects.filter(pk=created.data["id"]).exists())
         repeat = agent.post(
             "/api/appeals/",
