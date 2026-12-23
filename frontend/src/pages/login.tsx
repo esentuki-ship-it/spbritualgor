@@ -1,30 +1,73 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 
-import { api, setToken } from "../api.ts"
-import { FormError } from "../components/bits.tsx"
+import { api, ApiError, getToken, setToken } from "../api.ts"
+import { discardQueuedLogins } from "../offline.ts"
 import { Button } from "../components/ui/button.tsx"
 import { Input } from "../components/ui/input.tsx"
 import { Label } from "../components/ui/label.tsx"
 
+const LOGIN_TIMEOUT_MS = 15_000
+
 export function LoginPage() {
   const navigate = useNavigate()
-  const [username, setUsername] = useState("")
-  const [password, setPassword] = useState("")
+  const active = useRef<AbortController | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
-  async function enter(path: string, body: unknown) {
+  useEffect(() => {
+    void discardQueuedLogins().catch(() => undefined)
+    return () => {
+      active.current?.abort()
+      active.current = null
+    }
+  }, [])
+
+  async function enter(form: HTMLFormElement) {
+    if (active.current) return
+    // Read the submitted fields directly, including values supplied by Safari AutoFill.
+    const fields = new FormData(form)
+    const controller = new AbortController()
+    active.current = controller
     setError(null)
     setPending(true)
+    const timer = window.setTimeout(() => {
+      if (active.current !== controller) return
+      active.current = null
+      controller.abort()
+      setPending(false)
+      setError("Сервер не ответил за 15 секунд. Проверьте связь и повторите вход.")
+    }, LOGIN_TIMEOUT_MS)
     try {
-      const result = await api<{ token: string }>(path, { method: "POST", body })
+      const result = await api<{ token: string }>("/api/auth/login/", {
+        method: "POST",
+        body: { username: fields.get("username"), password: fields.get("password") },
+        signal: controller.signal,
+      })
+      if (active.current !== controller) return
+      if (typeof result?.token !== "string" || !result.token) {
+        setError("Сервер не подтвердил вход. Повторите попытку.")
+        return
+      }
       setToken(result.token)
+      if (getToken() !== result.token) {
+        setError("Браузер не смог сохранить сеанс. Разрешите сайту сохранять данные и повторите вход.")
+        return
+      }
       navigate("/", { replace: true })
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Вход не выполнен.")
+      if (active.current !== controller) return
+      setError(
+        reason instanceof ApiError && (reason.status === 0 || reason.status === 400 || reason.status === 401)
+          ? reason.message
+          : "Не удалось получить ответ от сервера. Повторите вход.",
+      )
     } finally {
-      setPending(false)
+      window.clearTimeout(timer)
+      if (active.current === controller) {
+        active.current = null
+        setPending(false)
+      }
     }
   }
 
@@ -37,19 +80,25 @@ export function LoginPage() {
       <section className="flex items-center px-6 py-10 md:px-12">
         <div className="w-full max-w-sm space-y-5">
           <h2 className="font-serif text-3xl">Вход</h2>
-          <FormError message={error} />
+          {error && (
+            <div role="alert" className="rounded-lg border border-clay/30 bg-clay-soft px-3 py-2 text-sm text-clay">
+              {error}
+            </div>
+          )}
           <form
+            method="post"
             className="space-y-3"
+            aria-busy={pending}
             onSubmit={(event) => {
               event.preventDefault()
-              void enter("/api/auth/login/", { username, password })
+              void enter(event.currentTarget)
             }}
           >
             <Label className="block space-y-1.5">
               Имя пользователя
               <Input
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
+                name="username"
+                required
                 autoComplete="username"
                 autoCapitalize="none"
                 autoCorrect="off"
@@ -60,13 +109,13 @@ export function LoginPage() {
               Пароль
               <Input
                 type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
+                name="password"
+                required
                 autoComplete="current-password"
               />
             </Label>
             <Button type="submit" variant="outline" className="w-full" disabled={pending}>
-              Войти
+              {pending ? "Входим…" : "Войти"}
             </Button>
           </form>
           <div className="flex gap-4 text-sm text-muted">
