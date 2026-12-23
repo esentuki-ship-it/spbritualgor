@@ -97,7 +97,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
       redirect: login ? "error" : undefined,
     })
   } catch (error) {
-    if (login) throw error
+    if (login || options.signal?.aborted) throw error
     if (mutating && error instanceof TypeError) {
       if (options.queueOffline === false) throw new ApiError("Сервер не подтвердил операцию. Проверьте каталог перед повтором.", 0, null)
       await enqueue(path, method, idempotencyKey, options.body, options.form)
@@ -151,7 +151,9 @@ export function withQuery(path: string, params: Record<string, string>) {
   return text ? `${path}?${text}` : path
 }
 
-export function useQuery<T>(path: string | null, intervalMs = 0, { cacheRead = true }: Pick<Options, "cacheRead"> = {}) {
+type QueryOptions = Pick<Options, "cacheRead"> & { timeoutMs?: number }
+
+export function useQuery<T>(path: string | null, intervalMs = 0, { cacheRead = true, timeoutMs }: QueryOptions = {}) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(Boolean(path))
@@ -160,16 +162,23 @@ export function useQuery<T>(path: string | null, intervalMs = 0, { cacheRead = t
     if (!path) return
     if (!silent) setLoading(true)
     if (!silent) setError(null)
+    const controller = timeoutMs ? new AbortController() : null
+    const timer = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : undefined
     try {
-      setData(await api<T>(path, { cacheRead }))
+      setData(await api<T>(path, { cacheRead, signal: controller?.signal }))
       setError(null)
     } catch (reason) {
+      if (controller?.signal.aborted) {
+        if (!silent) setError("Сервер долго отвечает. Повторите загрузку раздела.")
+        return
+      }
       if (!silent) setData(null)
       setError(reason instanceof Error ? reason.message : "Не удалось загрузить данные.")
     } finally {
+      if (timer !== undefined) window.clearTimeout(timer)
       if (!silent) setLoading(false)
     }
-  }, [path, cacheRead])
+  }, [path, cacheRead, timeoutMs])
 
   useEffect(() => {
     void reload(false)

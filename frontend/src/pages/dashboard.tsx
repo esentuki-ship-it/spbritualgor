@@ -1,5 +1,5 @@
-import { useState } from "react"
-import { Link } from "react-router-dom"
+import { useEffect, useState } from "react"
+import { Link, useOutletContext } from "react-router-dom"
 
 import { api, useQuery } from "../api.ts"
 import { Empty, FormError, FormSaved, Loading, LoadError, PageHeader, StatusText, toneFor } from "../components/bits.tsx"
@@ -13,8 +13,12 @@ import type { AgentRating, AutomationSetting, Dashboard, DeskOrder } from "../ty
 export function DashboardPage() {
   const me = useMe()
   const live = can(me, "appeals_all") || can(me, "appeals_pool")
-  const board = useQuery<Dashboard>("/api/dashboard/", live ? 20000 : 0)
-  const settings = useQuery<AutomationSetting[]>(can(me, "settings") ? "/api/automation/" : null)
+  const setReportSettled = useOutletContext<(done: boolean) => void>()
+  const board = useQuery<Dashboard>("/api/dashboard/", live ? 20000 : 0, { timeoutMs: 15000 })
+  const settings = useQuery<AutomationSetting[]>(board.data && can(me, "settings") ? "/api/automation/" : null)
+  useEffect(() => {
+    if (!board.loading) setReportSettled(true)
+  }, [board.loading, setReportSettled])
 
   if (board.loading) return <Loading />
   if (board.error || !board.data) return <LoadError message={board.error || "Сводка не загрузилась."} onRetry={() => void board.reload()} />

@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom"
 
 import { getToken } from "./api.ts"
 import { LoadError, Loading } from "./components/bits.tsx"
+import { DashboardPage } from "./pages/dashboard.tsx"
 import { LoginPage } from "./pages/login.tsx"
 import { Shell } from "./shell.tsx"
 
@@ -17,7 +18,6 @@ const ContactPage = lazy(() => import("./pages/contacts.tsx").then((module) => (
 const ContactsPage = lazy(() => import("./pages/contacts.tsx").then((module) => ({ default: module.ContactsPage })))
 const DealPage = lazy(() => import("./pages/deals.tsx").then((module) => ({ default: module.DealPage })))
 const DealsPage = lazy(() => import("./pages/deals.tsx").then((module) => ({ default: module.DealsPage })))
-const DashboardPage = lazy(() => import("./pages/dashboard.tsx").then((module) => ({ default: module.DashboardPage })))
 const DistributionPage = lazy(() => import("./pages/distribution.tsx").then((module) => ({ default: module.DistributionPage })))
 const SiteChatPage = lazy(() => import("./pages/chat.tsx").then((module) => ({ default: module.SiteChatPage })))
 const SiteChatThreadPage = lazy(() => import("./pages/chat.tsx").then((module) => ({ default: module.SiteChatThreadPage })))
