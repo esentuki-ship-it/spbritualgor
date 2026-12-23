@@ -364,6 +364,33 @@ class CrmApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["user"]["username"], "agent")
+        self.assertIn("no-store", response["Cache-Control"])
+
+    def test_compact_login_requires_password_and_issues_a_working_token(self):
+        self.user.set_password("example-test-only")
+        self.user.save()
+        url = "/api/auth/login/?format=json&check=123&token_only=1"
+        client = APIClient()
+        bad = client.post(url, {"username": self.user.username, "password": "wrong"}, format="json")
+        self.assertEqual(bad.status_code, 400)
+        self.assertNotIn("token", bad.data)
+        self.assertIn("no-store", bad["Cache-Control"])
+
+        for encoding in ("json", "multipart"):
+            with self.subTest(encoding=encoding):
+                result = client.post(
+                    url,
+                    {"username": self.user.username, "password": "example-test-only"},
+                    format=encoding,
+                )
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual(set(result.data), {"token"})
+                self.assertIn("no-store", result["Cache-Control"])
+                self.assertIn("private", result["Cache-Control"])
+                me = client.get("/api/me/", HTTP_AUTHORIZATION="Token " + result.data["token"])
+                self.assertEqual(me.status_code, 200)
+                self.assertEqual(me.data["id"], self.user.id)
+                self.assertIn(StaffRole.Code.ADMIN_LOGISTICIAN, me.data["roles"])
 
     @override_settings(DEMO_LOGIN=False)
     def test_demo_login_hidden_when_disabled(self):

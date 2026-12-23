@@ -63,7 +63,8 @@ const queuedMessage = "Связи нет. Данные сохранены на �
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   const headers = new Headers()
   const login = isLoginRequest(path)
-  if (login) headers.set("Accept", "application/json")
+  const compactLogin = path === "/api/auth/login/" && options.method === "POST"
+  if (login && !compactLogin) headers.set("Accept", "application/json")
   const token = login ? null : getToken()
   if (token) headers.set("Authorization", `Token ${token}`)
   const method = options.method ?? (options.form || options.body !== undefined ? "POST" : "GET")
@@ -85,9 +86,14 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   }
   let response: Response
   try {
-    response = await fetch(path, {
+    // Match the anonymous JSON transport used by the sequential connection test.
+    // LoginView sets private, no-store on the response. Secrets stay in the POST body.
+    const url = compactLogin ? `${path}?format=json&check=${Date.now()}&token_only=1` : path
+    response = await fetch(url, {
       method, headers, body, signal: options.signal,
-      cache: login || options.cacheRead === false ? "no-store" : undefined,
+      cache: (login && !compactLogin) || options.cacheRead === false ? "no-store" : undefined,
+      credentials: login ? "omit" : undefined,
+      mode: login ? "same-origin" : undefined,
       redirect: login ? "error" : undefined,
     })
   } catch (error) {
