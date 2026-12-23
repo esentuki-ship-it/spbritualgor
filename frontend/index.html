@@ -11,9 +11,40 @@
     <meta name="theme-color" content="#111111" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Кабинет службы</title>
+    <style>
+      #startup {
+        min-height: 100svh;
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 1rem;
+        padding: 1.5rem;
+        box-sizing: border-box;
+        background: #f3efe8;
+        color: #1f3d34;
+        font: 1.125rem/1.5 system-ui, sans-serif;
+        text-align: center;
+      }
+      #startup a {
+        color: inherit;
+        text-decoration: underline;
+        padding: 0.75rem;
+        animation: show-retry 0s 8s backwards;
+      }
+      @keyframes show-retry {
+        from { visibility: hidden; }
+        to { visibility: visible; }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="startup">
+        <p role="status">Открываем кабинет…</p>
+        <a href="">Повторить загрузку</a>
+        <noscript>Для работы кабинета включите JavaScript.</noscript>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
