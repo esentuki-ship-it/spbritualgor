@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom"
 
 import { getToken } from "./api.ts"
 import { LoadError, Loading } from "./components/bits.tsx"
+import { LoginPage } from "./pages/login.tsx"
 import { Shell } from "./shell.tsx"
 
 const AppealNewPage = lazy(() => import("./pages/appeals.tsx").then((module) => ({ default: module.AppealNewPage })))
@@ -26,7 +27,6 @@ const MessagesPage = lazy(() => import("./pages/messages.tsx").then((module) => 
 const ProductCatalogPage = lazy(() => import("./pages/product-catalog.tsx").then((module) => ({ default: module.ProductCatalogPage })))
 const DirectoriesPage = lazy(() => import("./pages/directories.tsx").then((module) => ({ default: module.DirectoriesPage })))
 const KpiPage = lazy(() => import("./pages/kpi.tsx").then((module) => ({ default: module.KpiPage })))
-const LoginPage = lazy(() => import("./pages/login.tsx").then((module) => ({ default: module.LoginPage })))
 const LogisticsPage = lazy(() => import("./pages/logistics.tsx").then((module) => ({ default: module.LogisticsPage })))
 const OrderNewPage = lazy(() => import("./pages/orders.tsx").then((module) => ({ default: module.OrderNewPage })))
 const OrderPage = lazy(() => import("./pages/orders.tsx").then((module) => ({ default: module.OrderPage })))
