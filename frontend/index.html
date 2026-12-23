@@ -8,10 +8,11 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="application-name" content="Кабинет службы" />
     <meta name="apple-mobile-web-app-title" content="Кабинет" />
-    <meta name="theme-color" content="#111111" />
+    <meta name="theme-color" content="#1f3d34" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Кабинет службы</title>
     <style>
+      body { margin: 0; background: #f3efe8; }
       #startup {
         min-height: 100svh;
         display: grid;
@@ -25,11 +26,15 @@
         font: 1.125rem/1.5 system-ui, sans-serif;
         text-align: center;
       }
+      #startup .retry {
+        max-width: 21rem;
+        animation: show-retry 0s 8s backwards;
+      }
       #startup a {
+        display: inline-block;
         color: inherit;
         text-decoration: underline;
         padding: 0.75rem;
-        animation: show-retry 0s 8s backwards;
       }
       @keyframes show-retry {
         from { visibility: hidden; }
@@ -41,7 +46,10 @@
     <div id="root">
       <div id="startup">
         <p role="status">Открываем кабинет…</p>
-        <a href="">Повторить загрузку</a>
+        <div class="retry">
+          <p>Страница открылась, но интерфейс ещё не загрузился.</p>
+          <a href="">Повторить загрузку</a>
+        </div>
         <noscript>Для работы кабинета включите JavaScript.</noscript>
       </div>
     </div>
