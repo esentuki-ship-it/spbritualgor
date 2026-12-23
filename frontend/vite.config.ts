@@ -8,6 +8,11 @@ export default defineConfig({
     // The installed phone worker only intercepts /assets. A new directory
     // lets the next page load past that worker.
     assetsDir: "cabinet",
+    modulePreload: {
+      // In WebKit a failed HTML modulepreload can keep failing on reload
+      // without another request. Let the entry module import its dependencies.
+      resolveDependencies: (_file, deps, { hostType }) => hostType === "html" ? [] : deps,
+    },
   },
   server: {
     host: "0.0.0.0",
