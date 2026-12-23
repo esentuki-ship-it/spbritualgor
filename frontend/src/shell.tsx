@@ -159,6 +159,7 @@ export function Shell() {
   const [me, setMe] = useState<SessionUser | null>(null)
   // Finish the session check before loading dictionaries and background counters.
   const meta = useQuery<Meta>(me ? "/api/meta/" : null)
+  const [reportSettled, setReportSettled] = useState(false)
   const [queued, setQueued] = useState(0)
   const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine)
 
@@ -199,7 +200,9 @@ export function Shell() {
       })
   }, [navigate, location.pathname])
   const visibleLinks = menuFor(me)
-  const menuCounts = useQuery<Partial<Record<MenuId, number>>>(me && meta.data && !agentOnly(me) ? "/api/menu-counts/" : null, 20000)
+  const waitForReport = location.pathname === "/" && hasDirectorAccess(me) && !reportSettled
+  const showCounters = me && meta.data && !agentOnly(me) && !waitForReport
+  const menuCounts = useQuery<Partial<Record<MenuId, number>>>(showCounters ? "/api/menu-counts/" : null, 20000)
   useEffect(() => {
     function refresh() {
       void menuCounts.reload(true)
@@ -304,7 +307,7 @@ export function Shell() {
             </nav>
           </header>
           )}
-          {me && meta.data && !desk ? <NoticeBell /> : null}
+          {showCounters ? <NoticeBell /> : null}
           {!online || queued ? (
             <div className="border-b border-line bg-amber-soft px-4 py-2 text-sm text-amber md:px-8">
               {!online ? "Связи нет. " : ""}
@@ -332,7 +335,7 @@ export function Shell() {
                 </Button>
               </div>
             ) : null}
-            {meta.data && me ? <Outlet /> : null}
+            {meta.data && me ? <Outlet context={setReportSettled} /> : null}
           </main>
         </div>
       </div>
