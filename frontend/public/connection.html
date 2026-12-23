@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self'; img-src 'self'">
     <meta name="robots" content="noindex,nofollow">
     <meta name="theme-color" content="#1f3d34">
     <title>Проверка соединения · Кабинет службы</title>
@@ -22,12 +23,18 @@
       button { color: #fff; background: #1f3d34; border: 0; border-radius: 8px; padding: .8rem; width: 100%; font: inherit }
       button:disabled { opacity: .6 }
       a { display: block; text-align: center; padding: 1rem }
+      [hidden] { display: none }
+      .steps main { padding: .8rem 1rem }
+      .steps h1 { font-size: 1.65rem; margin: .6rem 0 }
+      .steps dl div { padding: .45rem 0 }
+      .steps dd { font-size: .925rem }
+      .steps p { margin: .65rem 0 }
     </style>
   </head>
   <body>
     <main>
       <h1>Проверка соединения</h1>
-      <p>Проверяем связь с CRM без входа. Тестовые запросы не содержат логина или пароля.</p>
+      <p id="intro">Проверяем связь с CRM без входа. Тестовые запросы не содержат логина или пароля.</p>
       <noscript>Чтобы запустить проверку, включите JavaScript.</noscript>
       <dl>
         <div><dt>Ответ сервера</dt><dd id="health">Ожидание</dd></div>
@@ -37,38 +44,80 @@
       </dl>
       <p id="summary" role="status"></p>
       <button type="button" disabled>Повторить проверку</button>
+      <a id="steps" href="/connection.html?step" hidden>Проверить по очереди</a>
       <a href="/login">Открыть вход в CRM</a>
     </main>
     <script>
       const button = document.querySelector("button")
       const summary = document.getElementById("summary")
       const health = "/api/health/"
+      const step = new URLSearchParams(location.search).has("step")
+      const healthReply = (r, data) => r.status === 200 && data.ok === true
+      // Health is read-only. A JSON 405 is the expected round trip for a test POST.
+      const postReply = (r, data) => r.status === 405 && typeof data.detail === "string"
+      const sample = JSON.stringify({ check: "connection" })
 
-      async function probe(id, path, method, body, valid) {
+      function imageRequest(path, signal) {
+        return new Promise((resolve, reject) => {
+          const image = new Image()
+          signal.addEventListener("abort", () => { image.removeAttribute("src"); reject() }, { once: true })
+          image.onload = () => resolve(image.naturalWidth > 0)
+          image.onerror = () => reject()
+          image.src = path
+        })
+      }
+
+      // Only public health checks use XHR. No login, session token or form data.
+      function xhrRequest(path, method, body, signal, onHeaders) {
+        return new Promise((resolve, reject) => {
+          const request = new XMLHttpRequest()
+          request.open(method, path)
+          if (body) request.setRequestHeader("Content-Type", "application/json")
+          request.onreadystatechange = () => {
+            if (request.readyState === 2) onHeaders(request.status)
+          }
+          request.responseType = "json"
+          request.onload = () => resolve(request.response)
+          request.onerror = request.onabort = () => reject()
+          signal.addEventListener("abort", () => { request.abort(); reject() }, { once: true })
+          request.send(body)
+        })
+      }
+
+      async function probe(id, path, method, body, valid, transport = "fetch") {
         const output = document.getElementById(id)
         const start = performance.now()
         const controller = new AbortController()
-        const timer = setTimeout(() => controller.abort(), 10000)
+        const limit = step ? 6 : 10
+        const timer = setTimeout(() => controller.abort(), limit * 1000)
         let response
         output.className = ""
         output.textContent = "Проверяем…"
         try {
-          const headers = { Accept: "application/json" }
-          if (typeof body === "string") headers["Content-Type"] = "application/json"
-          response = await fetch(path, {
-            method, body, headers, signal: controller.signal, credentials: "omit",
-            mode: "same-origin", cache: "no-store", redirect: "error"
-          })
-          const result = await response.json()
+          const signal = controller.signal
+          let result
+          if (transport === "image") {
+            result = await imageRequest(path, signal)
+          } else if (transport === "xhr") {
+            result = await xhrRequest(path, method, body, signal, status => { response = { status } })
+          } else {
+            const headers = step ? {} : { Accept: "application/json" }
+            if (typeof body === "string") headers["Content-Type"] = "application/json"
+            response = await fetch(path, {
+              method, body, headers, signal, credentials: "omit",
+              mode: "same-origin", cache: step ? "default" : "no-store", redirect: "error"
+            })
+            result = await response.json()
+          }
           if (!valid(response, result)) {
-            output.textContent = "Неожиданный ответ · HTTP " + response.status
+            output.textContent = response ? "Неожиданный ответ · HTTP " + response.status : "Файл не открылся"
             return false
           }
           output.textContent = "Ответ получен · " + Math.round(performance.now() - start) + " мс"
           output.className = "ok"
           return true
         } catch {
-          const reason = controller.signal.aborted ? "Лимит 10 секунд" : "Ошибка соединения"
+          const reason = controller.signal.aborted ? "Лимит " + limit + " секунд" : "Ошибка соединения"
           output.textContent = response ? "Неполный или неверный ответ · HTTP " + response.status : reason
           return false
         } finally {
@@ -82,22 +131,66 @@
         summary.textContent = "Проверяем соединение…"
         const form = new FormData()
         form.append("check", "connection")
-        // The health route is read-only. Its expected 405 confirms a POST
-        // round trip without ever POSTing to login or modifying CRM records.
-        const postReply = (r, data) => r.status === 405 && typeof data.detail === "string"
         const results = await Promise.all([
-          probe("health", health, "GET", undefined, (r, data) => r.ok && data.ok === true),
+          probe("health", health, "GET", undefined, healthReply),
           probe("login", "/api/auth/login/", "OPTIONS", undefined,
             (r, data) => r.ok && (r.headers.get("Allow") || "").includes("POST") && Array.isArray(data.parses)),
-          probe("json", health, "POST", JSON.stringify({ check: "connection" }), postReply),
+          probe("json", health, "POST", sample, postReply),
           probe("form", health, "POST", form, postReply)
         ])
         summary.textContent = "Пройдено " + results.filter(Boolean).length + " из 4 проверок. " +
           (results[3] && !results[2] ? "После таймаута выберите «Повторить вход через форму»." : "Пароль не проверялся.")
+        document.getElementById("steps").hidden = results.every(Boolean)
         button.disabled = false
       }
-      button.addEventListener("click", check)
-      check()
+
+      const tests = [
+        ["Картинка сайта", "/brand-mark.png", "GET", undefined, (_, ok) => ok, "image"],
+        ["Файл сайта · Fetch", "/manifest.webmanifest", "GET", undefined, (r, data) => r.ok && data.start_url === "/"],
+        ["Чтение · Fetch", health, "GET", undefined, healthReply],
+        ["Чтение · XHR", health, "GET", undefined, healthReply, "xhr"],
+        ["Отправка · Fetch", health, "POST", sample, postReply],
+        ["Отправка · XHR", health, "POST", sample, postReply, "xhr"]
+      ]
+
+      async function checkSteps() {
+        button.disabled = true
+        const list = document.querySelector("dl")
+        list.textContent = ""
+        for (const [i, [name]] of tests.entries()) {
+          const row = document.createElement("div")
+          const label = document.createElement("dt")
+          const value = document.createElement("dd")
+          label.textContent = name
+          value.id = "test-" + i
+          value.textContent = "Ожидание"
+          row.append(label, value)
+          list.append(row)
+        }
+        let passed = 0
+        for (const [i, [, path, ...options]] of tests.entries()) {
+          summary.textContent = "Проверка " + (i + 1) + " из " + tests.length
+          // A fresh URL avoids a cached success without changing request headers.
+          const query = path === health ? "?format=json&check=" : "?check="
+          if (await probe("test-" + i, path + query + Date.now() + "-" + i, ...options)) passed++
+        }
+        const navigation = performance.getEntriesByType("navigation")[0]
+        const protocol = navigation?.nextHopProtocol
+        summary.textContent = "Пройдено " + passed + " из " + tests.length +
+          (protocol ? " · Страница " + protocol : "") +
+          (navigator.serviceWorker?.controller ? " · Активен Service Worker" : "")
+        button.disabled = false
+      }
+
+      if (step) {
+        document.body.className = "steps"
+        document.getElementById("intro").textContent = "Проверяем по очереди без логина и пароля. Оставьте страницу открытой до 36 секунд."
+        button.addEventListener("click", checkSteps)
+        window.addEventListener("load", checkSteps, { once: true })
+      } else {
+        button.addEventListener("click", check)
+        check()
+      }
     </script>
   </body>
 </html>
