@@ -1,6 +1,10 @@
 const listeners = new Set<() => void>()
 let count = 0
 
+export function isLoginRequest(path: string) {
+  return /^\/api\/auth\/(?:demo-)?login\/?(?:[?#]|$)/.test(path)
+}
+
 type FilePart = { name: string; type: string; buffer: ArrayBuffer }
 type Entry = {
   id: string
@@ -81,6 +85,7 @@ async function remove(id: string) {
 }
 
 export async function enqueue(path: string, method: string, idempotencyKey: string, body?: unknown, form?: FormData) {
+  if (isLoginRequest(path)) throw new Error("Для входа нужен интернет.")
   const entry: Entry = { id: crypto.randomUUID(), path, method, idempotencyKey }
   if (form) {
     const parts: Entry["form"] = []
@@ -118,6 +123,27 @@ export async function recall<T>(path: string): Promise<T | null> {
   })
 }
 
+// Older versions could queue sign-in data. Leave all business operations intact.
+export async function discardQueuedLogins() {
+  const db = await database()
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("outbox", "readwrite")
+      const request = tx.objectStore("outbox").openCursor()
+      request.onsuccess = () => {
+        const cursor = request.result
+        if (!cursor) return
+        if (isLoginRequest(cursor.value.path)) cursor.delete()
+        cursor.continue()
+      }
+      tx.oncomplete = () => resolve()
+      tx.onabort = () => reject(tx.error)
+    })
+  } finally {
+    db.close()
+  }
+}
+
 let flushing = false
 
 export async function flushOutbox() {
@@ -126,6 +152,10 @@ export async function flushOutbox() {
   try {
     const token = sessionStorage.getItem("ritual.token")
     for (const row of await entries()) {
+      if (isLoginRequest(row.path)) {
+        await remove(row.id)
+        continue
+      }
       const headers = new Headers()
       if (token) headers.set("Authorization", `Token ${token}`)
       headers.set("Idempotency-Key", row.idempotencyKey)
