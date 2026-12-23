@@ -95,7 +95,7 @@ export function LoginPage() {
             <div role="alert" className="rounded-lg border border-clay/30 bg-clay-soft px-3 py-2 text-sm text-clay">
               {error}
               {connectionIssue && (
-                <a className="mt-2 block underline" href="/connection.html" target="_blank" rel="noopener noreferrer">
+                <a className="mt-2 block underline" href="/connection.html?step" target="_blank" rel="noopener noreferrer">
                   Проверить соединение без пароля
                 </a>
               )}

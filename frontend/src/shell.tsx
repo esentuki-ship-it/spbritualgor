@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react"
+import { createContext, useContext, useEffect, useRef, useState } from "react"
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
 
 import { api, getToken, setToken, useQuery } from "./api.ts"
@@ -154,8 +154,11 @@ function NoticeBell() {
 
 export function Shell() {
   const navigate = useNavigate()
-  const meta = useQuery<Meta>("/api/meta/")
+  const location = useLocation()
+  const landingPath = useRef<string | null>(null)
   const [me, setMe] = useState<SessionUser | null>(null)
+  // Finish the session check before loading dictionaries and background counters.
+  const meta = useQuery<Meta>(me ? "/api/meta/" : null)
   const [queued, setQueued] = useState(0)
   const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine)
 
@@ -179,21 +182,24 @@ export function Shell() {
   }, [])
 
   useEffect(() => {
+    // The automatic landing route was selected using the profile we just loaded.
+    // Consume this exception once, and recheck the profile on normal navigation.
+    const landing = landingPath.current
+    landingPath.current = null
     if (!getToken()) {
       navigate("/login", { replace: true })
       return
     }
+    if (landing === location.pathname) return
     api<SessionUser>("/api/me/")
       .then((user) => setMe(user))
       .catch(() => {
         setToken(null)
         navigate("/login", { replace: true })
       })
-  }, [navigate])
-
-  const location = useLocation()
+  }, [navigate, location.pathname])
   const visibleLinks = menuFor(me)
-  const menuCounts = useQuery<Partial<Record<MenuId, number>>>(me && !agentOnly(me) ? "/api/menu-counts/" : null, 20000)
+  const menuCounts = useQuery<Partial<Record<MenuId, number>>>(me && meta.data && !agentOnly(me) ? "/api/menu-counts/" : null, 20000)
   useEffect(() => {
     function refresh() {
       void menuCounts.reload(true)
@@ -204,15 +210,19 @@ export function Shell() {
 
   useEffect(() => {
     if (!me) return
+    const openLanding = (path: string) => {
+      landingPath.current = path
+      navigate(path, { replace: true })
+    }
     if (agentOnly(me)) {
       const card = /^\/orders\/\d+$/.test(location.pathname)
-      if (location.pathname !== "/orders" && !card) navigate("/orders", { replace: true })
+      if (location.pathname !== "/orders" && !card) openLanding("/orders")
       return
     }
     if (location.pathname !== "/") return
     const links = menuFor(me)
     if (links.some((item) => item.id === "summary") || links.length === 0) return
-    navigate(links[0].to, { replace: true })
+    openLanding(links[0].to)
   }, [me, location.pathname, navigate])
 
   async function logout() {
@@ -294,7 +304,7 @@ export function Shell() {
             </nav>
           </header>
           )}
-          {me && !desk ? <NoticeBell /> : null}
+          {me && meta.data && !desk ? <NoticeBell /> : null}
           {!online || queued ? (
             <div className="border-b border-line bg-amber-soft px-4 py-2 text-sm text-amber md:px-8">
               {!online ? "Связи нет. " : ""}

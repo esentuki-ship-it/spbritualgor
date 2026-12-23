@@ -8,6 +8,8 @@ from django.db.models import Count, Exists, F, OuterRef, Q, Sum
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from rest_framework import viewsets
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -214,6 +216,7 @@ class MetaView(APIView):
         )
 
 
+@method_decorator(never_cache, name="dispatch")
 class LoginView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -229,6 +232,9 @@ class LoginView(APIView):
         if user is None:
             return Response({"detail": "Неверное имя или пароль."}, status=400)
         token, _ = Token.objects.get_or_create(user=user)
+        # The cabinet obtains the current profile from /api/me/ once authenticated.
+        if request.query_params.get("token_only") == "1":
+            return Response({"token": token.key})
         return Response({"token": token.key, "user": me_payload(user)})
 
 
