@@ -42,6 +42,7 @@ type Options = {
   queueOffline?: boolean
   cacheRead?: boolean
   signal?: AbortSignal
+  onResponseStatus?: (status: number) => void
 }
 
 function messageFrom(payload: unknown, status: number) {
@@ -62,6 +63,7 @@ const queuedMessage = "Связи нет. Данные сохранены на �
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   const headers = new Headers()
   const login = isLoginRequest(path)
+  if (login) headers.set("Accept", "application/json")
   const token = login ? null : getToken()
   if (token) headers.set("Authorization", `Token ${token}`)
   const method = options.method ?? (options.form || options.body !== undefined ? "POST" : "GET")
@@ -86,6 +88,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     response = await fetch(path, {
       method, headers, body, signal: options.signal,
       cache: login || options.cacheRead === false ? "no-store" : undefined,
+      redirect: login ? "error" : undefined,
     })
   } catch (error) {
     if (login) throw error
@@ -100,6 +103,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     }
     throw error
   }
+  options.onResponseStatus?.(response.status)
   if (response.status === 401 && token && !path.startsWith("/api/auth/")) {
     setToken(null)
     window.location.assign("/login")

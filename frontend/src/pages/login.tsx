@@ -14,6 +14,7 @@ export function LoginPage() {
   const active = useRef<AbortController | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  const [connectionIssue, setConnectionIssue] = useState(false)
 
   useEffect(() => {
     void discardQueuedLogins().catch(() => undefined)
@@ -23,26 +24,35 @@ export function LoginPage() {
     }
   }, [])
 
-  async function enter(form: HTMLFormElement) {
+  async function enter(form: HTMLFormElement, sendForm = false) {
     if (active.current) return
     // Read the submitted fields directly, including values supplied by Safari AutoFill.
     const fields = new FormData(form)
+    let responseStatus: number | undefined
     const controller = new AbortController()
     active.current = controller
     setError(null)
+    setConnectionIssue(false)
     setPending(true)
     const timer = window.setTimeout(() => {
       if (active.current !== controller) return
       active.current = null
       controller.abort()
       setPending(false)
-      setError("Сервер не ответил за 15 секунд. Проверьте связь и повторите вход.")
+      setConnectionIssue(true)
+      setError(responseStatus === undefined
+        ? "За 15 секунд браузер не получил начало ответа на вход."
+        : `Сервер начал отвечать (HTTP ${responseStatus}), но за 15 секунд ответ загрузился не полностью.`)
     }, LOGIN_TIMEOUT_MS)
     try {
       const result = await api<{ token: string }>("/api/auth/login/", {
         method: "POST",
-        body: { username: fields.get("username"), password: fields.get("password") },
+        ...(sendForm
+          ? { form: fields }
+          : { body: { username: fields.get("username"), password: fields.get("password") } }),
+        queueOffline: false,
         signal: controller.signal,
+        onResponseStatus: (status) => { responseStatus = status },
       })
       if (active.current !== controller) return
       if (typeof result?.token !== "string" || !result.token) {
@@ -57,6 +67,7 @@ export function LoginPage() {
       navigate("/", { replace: true })
     } catch (reason) {
       if (active.current !== controller) return
+      if (reason instanceof TypeError) setConnectionIssue(true)
       setError(
         reason instanceof ApiError && (reason.status === 0 || reason.status === 400 || reason.status === 401)
           ? reason.message
@@ -83,6 +94,11 @@ export function LoginPage() {
           {error && (
             <div role="alert" className="rounded-lg border border-clay/30 bg-clay-soft px-3 py-2 text-sm text-clay">
               {error}
+              {connectionIssue && (
+                <a className="mt-2 block underline" href="/connection.html" target="_blank" rel="noopener noreferrer">
+                  Проверить соединение без пароля
+                </a>
+              )}
             </div>
           )}
           <form
@@ -117,6 +133,18 @@ export function LoginPage() {
             <Button type="submit" variant="outline" className="w-full" disabled={pending}>
               {pending ? "Входим…" : "Войти"}
             </Button>
+            {connectionIssue && (
+              <Button
+                type="button"
+                className="w-full"
+                onClick={(event) => {
+                  const form = event.currentTarget.form
+                  if (form?.reportValidity()) void enter(form, true)
+                }}
+              >
+                Повторить вход через форму
+              </Button>
+            )}
           </form>
           <div className="flex gap-4 text-sm text-muted">
             <Link to="/chat" className="underline">

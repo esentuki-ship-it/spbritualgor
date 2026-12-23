@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex,nofollow">
+    <meta name="theme-color" content="#1f3d34">
+    <title>Проверка соединения · Кабинет службы</title>
+    <style>
+      body { margin: 0; background: #f3efe8; color: #221c18; font: 16px/1.45 system-ui, sans-serif }
+      main { max-width: 32rem; margin: auto; padding: 1.5rem 1.25rem }
+      h1 { font: 2rem/1.1 Georgia, serif; color: #1f3d34 }
+      p { color: #6d6258 }
+      dl { background: #fffdf9; border-radius: 12px; padding: 0 1rem }
+      dl div { padding: .8rem 0 }
+      dl div + div { border-top: 1px solid #e4d9cc }
+      dt { font-weight: 600 }
+      dd { margin: .2rem 0 0; color: #6d6258; font-variant-numeric: tabular-nums }
+      .ok, a { color: #1f3d34 }
+      .issue { color: #8d3d32 }
+      button { color: #fff; background: #1f3d34; border: 0; border-radius: 8px; padding: .8rem; width: 100%; font: inherit }
+      button:disabled { opacity: .6 }
+      a { display: block; text-align: center; padding: 1rem }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Проверка соединения</h1>
+      <p>Проверяем связь с CRM без входа. Тестовые запросы не содержат логина или пароля.</p>
+      <noscript>Чтобы запустить проверку, включите JavaScript.</noscript>
+      <dl>
+        <div><dt>Ответ сервера</dt><dd id="health">Ожидание</dd></div>
+        <div><dt>Доступ к адресу входа</dt><dd id="login">Ожидание</dd></div>
+        <div><dt>Отправка данных (JSON)</dt><dd id="json">Ожидание</dd></div>
+        <div><dt>Отправка данных (форма)</dt><dd id="form">Ожидание</dd></div>
+      </dl>
+      <p id="summary" role="status"></p>
+      <button type="button" disabled>Повторить проверку</button>
+      <a href="/login">Открыть вход в CRM</a>
+    </main>
+    <script>
+      const button = document.querySelector("button")
+      const summary = document.getElementById("summary")
+      const health = "/api/health/"
+
+      async function probe(id, path, method, body, valid) {
+        const output = document.getElementById(id)
+        const start = performance.now()
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 10000)
+        let response
+        output.className = ""
+        output.textContent = "Проверяем…"
+        try {
+          const headers = { Accept: "application/json" }
+          if (typeof body === "string") headers["Content-Type"] = "application/json"
+          response = await fetch(path, {
+            method, body, headers, signal: controller.signal, credentials: "omit",
+            mode: "same-origin", cache: "no-store", redirect: "error"
+          })
+          const result = await response.json()
+          if (!valid(response, result)) {
+            output.textContent = "Неожиданный ответ · HTTP " + response.status
+            return false
+          }
+          output.textContent = "Ответ получен · " + Math.round(performance.now() - start) + " мс"
+          output.className = "ok"
+          return true
+        } catch {
+          const reason = controller.signal.aborted ? "Лимит 10 секунд" : "Ошибка соединения"
+          output.textContent = response ? "Неполный или неверный ответ · HTTP " + response.status : reason
+          return false
+        } finally {
+          clearTimeout(timer)
+          if (!output.className) output.className = "issue"
+        }
+      }
+
+      async function check() {
+        button.disabled = true
+        summary.textContent = "Проверяем соединение…"
+        const form = new FormData()
+        form.append("check", "connection")
+        // The health route is read-only. Its expected 405 confirms a POST
+        // round trip without ever POSTing to login or modifying CRM records.
+        const postReply = (r, data) => r.status === 405 && typeof data.detail === "string"
+        const results = await Promise.all([
+          probe("health", health, "GET", undefined, (r, data) => r.ok && data.ok === true),
+          probe("login", "/api/auth/login/", "OPTIONS", undefined,
+            (r, data) => r.ok && (r.headers.get("Allow") || "").includes("POST") && Array.isArray(data.parses)),
+          probe("json", health, "POST", JSON.stringify({ check: "connection" }), postReply),
+          probe("form", health, "POST", form, postReply)
+        ])
+        summary.textContent = "Пройдено " + results.filter(Boolean).length + " из 4 проверок. " +
+          (results[3] && !results[2] ? "После таймаута выберите «Повторить вход через форму»." : "Пароль не проверялся.")
+        button.disabled = false
+      }
+      button.addEventListener("click", check)
+      check()
+    </script>
+  </body>
+</html>
