@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 
-import { enqueue, recall, remember } from "./offline.ts"
+import { enqueue, isLoginRequest, recall, remember } from "./offline.ts"
 import type { Page } from "./types.ts"
 
 const TOKEN_KEY = "ritual.token"
@@ -41,6 +41,7 @@ type Options = {
   idempotencyKey?: string
   queueOffline?: boolean
   cacheRead?: boolean
+  signal?: AbortSignal
 }
 
 function messageFrom(payload: unknown, status: number) {
@@ -60,14 +61,16 @@ const queuedMessage = "Связи нет. Данные сохранены на �
 
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   const headers = new Headers()
-  const token = getToken()
+  const login = isLoginRequest(path)
+  const token = login ? null : getToken()
   if (token) headers.set("Authorization", `Token ${token}`)
   const method = options.method ?? (options.form || options.body !== undefined ? "POST" : "GET")
   const mutating = method !== "GET" && method !== "HEAD"
   const cacheRead = !mutating && options.cacheRead !== false
-  const idempotencyKey = options.idempotencyKey || (mutating ? crypto.randomUUID() : "")
+  const idempotencyKey = options.idempotencyKey || (mutating && !login ? crypto.randomUUID() : "")
   if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey)
   if (mutating && typeof navigator !== "undefined" && !navigator.onLine) {
+    if (login) throw new ApiError("Нет связи. Подключитесь к интернету и повторите вход.", 0, null)
     if (options.queueOffline === false) throw new ApiError("Проверьте подключение и повторите операцию.", 0, null)
     await enqueue(path, method, idempotencyKey, options.body, options.form)
     throw new ApiError(queuedMessage, 0, { queued: true })
@@ -80,8 +83,12 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   }
   let response: Response
   try {
-    response = await fetch(path, { method, headers, body, cache: options.cacheRead === false ? "no-store" : undefined })
+    response = await fetch(path, {
+      method, headers, body, signal: options.signal,
+      cache: login || options.cacheRead === false ? "no-store" : undefined,
+    })
   } catch (error) {
+    if (login) throw error
     if (mutating && error instanceof TypeError) {
       if (options.queueOffline === false) throw new ApiError("Сервер не подтвердил операцию. Проверьте каталог перед повтором.", 0, null)
       await enqueue(path, method, idempotencyKey, options.body, options.form)
