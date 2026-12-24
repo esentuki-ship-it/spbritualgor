@@ -223,7 +223,7 @@ function DirectorBoard({ data }: { data: Dashboard }) {
               </span>
               <span className="mt-1 block">Покойный: {order.deceased_short || "не указан"}</span>
               <span className="block text-muted">{formatDateTime(order.created_at)}</span>
-              <span className="block">{order.address}</span>
+              <span className="block">Морг: {order.morgue}</span>
               <span className="block text-muted">
                 {order.agent_name} · {order.dispatcher_name}
               </span>
@@ -240,7 +240,7 @@ function DirectorBoard({ data }: { data: Dashboard }) {
                 <th className="w-[5.6rem] px-1.5 py-1.5 font-medium">Номер</th>
                 <th className="w-[6.4rem] px-1.5 py-1.5 font-medium">Дата</th>
                 <th className="w-[7.2rem] px-1.5 py-1.5 font-medium">Покойный</th>
-                <th className="px-1.5 py-1.5 font-medium">Адрес</th>
+                <th className="px-1.5 py-1.5 font-medium">Морг</th>
                 <th className="w-[7.6rem] px-1.5 py-1.5 font-medium">Статус</th>
                 <th className="w-[7.4rem] px-1.5 py-1.5 font-medium">Агент</th>
                 <th className="w-[7.2rem] px-1.5 py-1.5 font-medium">Диспетчер</th>
@@ -371,8 +371,8 @@ function OrderLine({ order }: { order: DeskOrder }) {
       <td className="truncate px-1.5 py-1" title={order.deceased_short || "не указан"}>
         {order.deceased_short || "не указан"}
       </td>
-      <td className="truncate px-1.5 py-1" title={order.address}>
-        {order.address}
+      <td className="truncate px-1.5 py-1" title={order.morgue}>
+        {order.morgue}
       </td>
       <td className={`px-1.5 py-1 font-medium ${ROW_TONE[order.tone] ?? ROW_TONE.yellow}`}>{order.stage_label}</td>
       <td className="px-1.5 py-1 break-words">{order.agent_name}</td>

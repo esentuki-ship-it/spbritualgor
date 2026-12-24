@@ -480,7 +480,7 @@ export type DeskOrder = {
   id: number
   number: string
   created_at: string
-  address: string
+  morgue: string
   deceased_short: string
   stage: string
   stage_label: string

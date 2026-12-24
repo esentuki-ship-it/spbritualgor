@@ -2212,17 +2212,15 @@ def director_desk():
     }
     orders = (
         Order.objects.filter(deleted_at__isnull=True)
-        .select_related("agent", "appeal__dispatcher", "planned_place", "accepted_by", "deceased")
+        .select_related("agent", "appeal__dispatcher", "accepted_by", "deceased", "morgue")
         .prefetch_related("lines", "payments")
         .order_by("-created_at")[:40]
     )
     desk_orders = []
     for order in orders:
-        address = order.client_address.strip()
-        if not address and order.planned_place_id:
-            address = order.planned_place.name
-        if not address:
-            address = order.route.strip() or "н/д"
+        morgue = order.morgue.name.strip() if order.morgue_id and order.morgue else ""
+        if not morgue:
+            morgue = "не выбран"
         dispatcher = None
         if order.appeal_id and order.appeal.dispatcher_id:
             dispatcher = order.appeal.dispatcher
@@ -2233,7 +2231,7 @@ def director_desk():
                 "id": order.id,
                 "number": order.number,
                 "created_at": order.created_at,
-                "address": address,
+                "morgue": morgue,
                 "deceased_short": surname_initials(order.deceased.full_name) if order.deceased_id else "",
                 "stage": order.stage,
                 "stage_label": order_stage_label(order),
